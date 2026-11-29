@@ -22,6 +22,8 @@ export const CHAMBER_PHASES = [
   { id: "relax", start: 0.9, end: 1 },
 ] as const satisfies readonly { id: ChamberPhaseId; start: number; end: number }[];
 
+export type ChamberFocus = "overview" | "left" | "right";
+
 export const CHAMBER_PHASE_TEXT: Record<
   ChamberPhaseId,
   { label: string; heading: string; detail: string }
@@ -29,7 +31,8 @@ export const CHAMBER_PHASE_TEXT: Record<
   fill: {
     label: "充盈",
     heading: "心室充盈 · 房室瓣开放",
-    detail: "心室舒张、压力低于心房，二尖瓣与三尖瓣打开，静脉血从心房流入心室，完成约七成充盈。",
+    detail:
+      "房室瓣打开。右心房中含氧较低的血流入右心室，左心房中含氧较高的血流入左心室，完成约七成充盈。",
   },
   atrial: {
     label: "心房收缩",
@@ -44,7 +47,8 @@ export const CHAMBER_PHASE_TEXT: Record<
   eject: {
     label: "射血",
     heading: "射血 · 半月瓣开放",
-    detail: "心室压力超过主动脉和肺动脉，主动脉瓣与肺动脉瓣打开：含氧血进主动脉，缺氧血进肺动脉。",
+    detail:
+      "左右心室同一时刻同步收缩，主动脉瓣与肺动脉瓣同时打开：右心室把含氧较低的血泵入肺动脉，左心室把含氧较高的血泵入主动脉。",
   },
   relax: {
     label: "舒张",
@@ -52,6 +56,74 @@ export const CHAMBER_PHASE_TEXT: Record<
     detail: "心室放松、压力下降，半月瓣关闭防止血液倒流；房室瓣即将再次打开，进入下一轮充盈。",
   },
 };
+
+const LEFT_PHASE_TEXT: Record<ChamberPhaseId, { label: string; heading: string; detail: string }> =
+  {
+    fill: {
+      label: "充盈",
+      heading: "左心室充盈 · 二尖瓣开放",
+      detail: "二尖瓣打开。左心房中刚从肺部换气回来的含氧较高的血流入左心室，完成约七成充盈。",
+    },
+    atrial: {
+      label: "心房收缩",
+      heading: "左心房收缩 · 补足最后三成",
+      detail: "左心房收缩，将剩余含氧较高的血挤入左心室；此时主动脉瓣保持关闭。",
+    },
+    closing: {
+      label: "瓣膜关闭",
+      heading: "等容收缩 · 二尖瓣关闭",
+      detail: "左心室开始收缩、压力升高，二尖瓣关闭防止血液倒流回左心房；主动脉瓣尚未打开。",
+    },
+    eject: {
+      label: "射血",
+      heading: "左心射血 · 主动脉瓣开放",
+      detail: "左心室强力收缩、压力超过主动脉，主动脉瓣打开，含氧较高的血射入升主动脉奔向全身。",
+    },
+    relax: {
+      label: "舒张",
+      heading: "等容舒张 · 主动脉瓣关闭",
+      detail: "左心室舒张、压力下降，主动脉瓣关闭防止动脉血倒流；二尖瓣即将再次打开。",
+    },
+  };
+
+const RIGHT_PHASE_TEXT: Record<ChamberPhaseId, { label: string; heading: string; detail: string }> =
+  {
+    fill: {
+      label: "充盈",
+      heading: "右心室充盈 · 三尖瓣开放",
+      detail: "三尖瓣打开。右心房中全身回流的含氧较低的血流入右心室，完成约七成充盈。",
+    },
+    atrial: {
+      label: "心房收缩",
+      heading: "右心房收缩 · 补足最后三成",
+      detail: "右心房收缩，将剩余含氧较低的血挤入右心室；此时肺动脉瓣保持关闭。",
+    },
+    closing: {
+      label: "瓣膜关闭",
+      heading: "等容收缩 · 三尖瓣关闭",
+      detail: "右心室开始收缩、压力升高，三尖瓣关闭防止血液倒流回右心房；肺动脉瓣尚未打开。",
+    },
+    eject: {
+      label: "射血",
+      heading: "右心射血 · 肺动脉瓣开放",
+      detail: "右心室收缩、压力超过肺动脉，肺动脉瓣打开，含氧较低的血射入肺动脉干前往肺部换气。",
+    },
+    relax: {
+      label: "舒张",
+      heading: "等容舒张 · 肺动脉瓣关闭",
+      detail: "右心室舒张、压力下降，肺动脉瓣关闭防止血液倒流；三尖瓣即将再次打开。",
+    },
+  };
+
+/** 根据当前观察视角（全景/左心/右心）返回科学严谨的心动周期文案。 */
+export function chamberPhaseCopy(
+  phaseId: ChamberPhaseId,
+  focus: ChamberFocus = "overview",
+): { label: string; heading: string; detail: string } {
+  if (focus === "left") return LEFT_PHASE_TEXT[phaseId];
+  if (focus === "right") return RIGHT_PHASE_TEXT[phaseId];
+  return CHAMBER_PHASE_TEXT[phaseId];
+}
 
 function normalizePhase(phase: number): number {
   if (!Number.isFinite(phase)) return 0;

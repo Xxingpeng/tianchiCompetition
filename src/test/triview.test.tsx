@@ -21,9 +21,10 @@ describe("三视图切面", () => {
     ]);
     for (const name of ["轴位", "冠状位", "矢状位"]) {
       expect(
-        screen.getByText(new RegExp(`${name} · 第 48 层 · 该层占 320 体素`)),
+        screen.getByText(new RegExp(`${name} · 第 49 层 · 该层占 320 体素`)),
       ).toBeInTheDocument();
     }
+    expect(screen.getByText(/左心室肌壁体素层数约为右心室壁的 3 倍/)).toBeInTheDocument();
     expect(screen.getByAltText("左心室的轴位示意切面底图")).toHaveAttribute(
       "src",
       "/assets/slices/lv_axial_base.png",

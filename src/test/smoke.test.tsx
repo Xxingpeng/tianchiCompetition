@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
-import { catalog } from "./fixtures";
+import { catalog, shippedCatalog } from "./fixtures";
 
 function mockFetch(body: unknown, status = 200): void {
   vi.spyOn(globalThis, "fetch").mockResolvedValue(
@@ -83,6 +83,43 @@ describe("页面骨架", () => {
     fireEvent.click(triToggle);
     expect(triToggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("heading", { name: "最密层切面预览" })).toBeNull();
+  });
+
+  it("信息卡置顶血流上下游导航可点击切换结构，几何参数折叠到页脚", async () => {
+    mockFetch(shippedCatalog);
+    render(<App />);
+    const placard = await screen.findByRole("complementary", { name: /结构索引/ });
+    fireEvent.click(within(placard).getByRole("button", { name: /左心室/ }));
+
+    const nav = await screen.findByLabelText("血流上下游导航");
+    expect(nav).toHaveTextContent(/血从/);
+    expect(screen.getByText(/解剖模型来源与体素参数/)).toBeInTheDocument();
+
+    const jumpBtn = within(nav).getByRole("button", { name: "左心房" });
+    fireEvent.click(jumpBtn);
+    expect(await screen.findByRole("heading", { name: "左心房" })).toBeInTheDocument();
+
+    // 按 Esc 或点击“返回总览”都能退出结构详情回到主舞台
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("heading", { name: "左心房" })).toBeNull();
+  });
+
+  it("支持在写实色与教学分区色之间一键切换并持久化", async () => {
+    window.localStorage.removeItem("anatomy-sketch-color-theme");
+    mockFetch(shippedCatalog);
+    render(<App />);
+    const placard = await screen.findByRole("complementary", { name: /结构索引/ });
+    const themeBtn = within(placard).getByRole("button", { name: "写实色" });
+    expect(themeBtn).toHaveAttribute("aria-pressed", "true");
+    expect(within(placard).getByRole("button", { name: /肺静脉/ })).toHaveStyle({
+      "--row-color": "#e0757c",
+    });
+
+    fireEvent.click(themeBtn);
+    const updatedBtn = within(placard).getByRole("button", { name: "分区色" });
+    expect(updatedBtn).toHaveAttribute("aria-pressed", "false");
+    expect(window.localStorage.getItem("anatomy-sketch-color-theme")).toBe("teaching");
+    window.localStorage.removeItem("anatomy-sketch-color-theme");
   });
 
   it("看 CT 打开侧滑阅片台，未选结构时从目录第一个开始", async () => {

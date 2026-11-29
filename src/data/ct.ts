@@ -25,6 +25,18 @@ export function ctAssetUrl(path: string): string {
   return path.startsWith("/") ? path : `/${path}`;
 }
 
+/** 统一把 0-based 切片下标格式化为界面一致的 1-based 层号（1 ~ 96 层）。 */
+export function formatSliceLayer(zeroBasedIndex: number): number {
+  if (!Number.isFinite(zeroBasedIndex)) return 1;
+  return Math.max(1, Math.trunc(zeroBasedIndex) + 1);
+}
+
+/** 统一输出「第 X 层」或「第 X / N 层」文本，消除三视图与 CT 阅片台之间的层号偏差。 */
+export function formatSliceLabel(zeroBasedIndex: number, total?: number): string {
+  const layer = formatSliceLayer(zeroBasedIndex);
+  return typeof total === "number" && total > 0 ? `第 ${layer} / ${total} 层` : `第 ${layer} 层`;
+}
+
 export function ctBaseUrl(ct: CtManifest, index: number, windowId: string): string {
   return ctAssetUrl(fillCtPattern(ct.base_pattern, { index, window: windowId }));
 }

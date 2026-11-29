@@ -6,7 +6,17 @@
 
 ---
 
-## 当前状态 (最后更新: 2026-11-27 · by Qoder)
+## 当前状态 (最后更新: 2026-11-29 · by Qoder)
+
+- **2026-11-29 · 源快照整组移植验证（本地已通过，待提交）**：按交接清单从已验收的源快照逐字节复制 **33 个文件（9 新增 + 24 覆盖）**，`sha256sum -c` **33/33 OK**，`git status` 恰为 **9 `??` + 24 `M`**、无删除。`npm run check` 全绿（Prettier / ESLint / tsc、Vitest **20 文件 / 188 用例**）；`npm run build` 成功（首屏 `index-CFowZk57.js` 325.17 kB / gzip 102.53、`bioSurface-DXGG2UZI.js` 677.28 / gzip 169.95、CSS 60.35 / gzip 12.76）。独立 CDP（9333、1910×974、SwiftShader）冒烟：首页 WebGL2 可用、1 个 3D canvas 与 9 条索引；主题「写实色 → 分区色」切换并写入 `localStorage=teaching`；血液循环 4 个标签可切、3D 加载提示消失且 canvas 保留；结构详情可打开；CT 抽屉从第 14/96 层进入，96 柱密度直方图与 9 宫格定位齐全，下一层到 15/96；Esc 可关闭 CT 与详情并回到总览；无未捕获异常与网络错误。仅见 Three `PCFSoftShadowMap` 已移除警告（沿用快照，本轮不改）。
+- **首页 3D 心脏高精度平滑建模 + 生物材质与双套配色升级（2026-11-28，本地已验证、未提交未发布）**：
+  - **高精度平滑 BP3D 几何换装与解剖完整性修复（方案 1）**：新建 `src/data/palettes.ts`，将首页 `HeartModel.tsx` 的 1–8 号结构升级绑定至 `public/assets/circulation/` 下经细分与 Taubin 保体积平滑的同源 BP3D 毫米坐标网格（保留对非标准测试 fixture 路径的自动回退）；彻底修掉旧版 `pv.glb` 单根悬空绿色细枝，完整接入左上/左下/右上/右下 4 根肺静脉汇入左心房后壁；补充上/下腔静脉（`svc`/`ivc`）及心外膜左右冠状动脉网（`coronary-arteries`）与冠状窦（`coronary-sinus`）；基于 `manifest.stumps` 为主动脉、肺动脉干、上下腔静脉断端构建三件套深暗空心管腔切口（`RingGeometry` + `CylinderGeometry` + `CircleGeometry`）；`bioSurface.ts` 新增 `createSmoothAuricleGeometry`，基于左心房与肺动脉干真实毫米包围盒生成 40×28 光滑雕塑左心耳（`lxa`），替代旧体素椭球；新增「透视内部心腔」总览按钮及穿透半透明心壁直点内腔（`lv`/`rv`）的射线拾取逻辑。
+  - **程序化螺旋心肌肌理 + 医学写实色/教学分区色一键切换（方案 3）**：新建 `src/data/bioSurface.ts`，为无 UV 的解剖 GLB 自动生成连续斜向平面 UV（`ensureProceduralUVs`），并用 128×128 无缝双频斜向正弦生成零外部体积的心肌纤维微凹凸贴图（`makeMyocardiumBumpTexture`），同步接入 `HeartModel.tsx` 与 `HeartScene.tsx` 打散塑料高光；`App.tsx` 与 `HeartModel.tsx` 支持「写实色 / 分区色」零延迟切换并记忆至 `localStorage`，使左侧展签索引、信息卡色标与 3D 心脏实时同步，且不改动磁盘 `public/assets/structures.json`（保持三视图与 CT 目录契约 100% 兼容）。
+  - **退出交互与中屏响应式排版精修**：结构详情栏顶部新增常驻粘性 `← 返回总览 Esc` 按钮并绑定全局 `Escape` 键退出，补充 `52rem–76rem` 中等桌面三栏自适应断点。
+- **参赛作品全方位优化落地（2026-11-28，本地已验证、未提交未发布）**：
+  - **Phase 1（4 处硬伤与信息层级修复）**：① `chambers.ts` 新增 `chamberPhaseCopy(phaseId, focus)` 修正左心充盈期误写为静脉血的科学性错误，并强调左右心室同一时刻同步收缩；② `ct.ts` 新增 `formatSliceLayer` / `formatSliceLabel` 统一三视图与 CT 阅片台为 1–96 层 1-based 层号（同步更新 `functions/app/focus.ts` 提示词补充 1 起对照），并增加方位微标（A/P/R/L、S/I）、十字定位线与左/右心室壁约 3 倍体素厚度定性对比；③ 新建 `src/data/flow.ts` 并升级 `InfoCard.tsx` 置顶可点击血流上下游导航条，将 `.obj` 与体素数折叠进页脚；`App.tsx` 底部主入口突出「🩸 看血液循环」并列「🩻 看 CT」；④ 右下角「小心」上移至 `bottom: 68px; right: 24px` 避让底部徽章，并在气泡与面板顶部整合「✏️ 给同桌改张图」「🎯 小心科学闯关（`QuizModal.tsx`）」快捷入口。
+  - **Phase 2（双时间尺度解耦 + 2D SVG 全链路 + 三大互动玩法）**：新建 `src/data/circulationLoop.ts`、`src/data/webgl.ts` 与 `src/components/CirculationDiagram2D.tsx`，升级 `CirculationDemo.tsx` 与 `HeartScene.tsx`——① 无 WebGL 环境由 2D SVG 双循环图自动接管中央视区并隐藏无效剖面刀；② 拆分为「💓 看一次心跳」与「🩸 跟一颗红细胞走一圈（12 站闭环步进）」；③ 落地「✏️ 给同桌改张图（去 3D 核对改线 + 去色盲测）」、「🏃 追红细胞还是追氧气（肺泡拾 O₂ + 小腿肌肉分流）」、「🎓 课堂提问模式（隐藏/揭晓下一站）」与「🧪 模拟二尖瓣关闭不全（猜想弹窗 + 3D/2D 逆流粒子）」。
+  - **Phase 3（HUD 视觉与 3D 轻量化生物材质）**：`styles.css` 与 `circulation.css` 升级为深海径向渐变 + 3% 羽化网格 + `.hud-panel` 毛玻璃面板 + 柔光胶囊索引，去除 CT `image-rendering: pixelated` 锯齿；`heart.ts` 新增 `focusMaterialState`，`HeartModel.tsx` 与 `HeartScene.tsx` 对网格调用 `computeVertexNormals()`、应用轻量化 `MeshPhysicalMaterial`（`clearcoat` + `sheen`）与选中态 X 光半透明退让，支持左侧索引与 3D 部件双向悬停高亮。
 
 > **命名记录**:2026-11-27 起助手由「小医」更名为「小心」;本文件下方历史条目中的「小医」均指同一角色,不再逐一改写。
 

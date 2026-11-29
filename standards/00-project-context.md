@@ -52,8 +52,8 @@ tianchiCompetition/
 ├── package.json / tsconfig.json / vite.config.ts
 ├── src/                       # 前端源码
 │   ├── main.tsx / App.tsx
-│   ├── components/            # InfoCard / TriView / HeartModel（懒加载）/ AssistantPanel / CtViewer / CirculationDemo（覆盖层与按钮）/ HeartScene（Three.js 3D 心脏,懒加载）;展签索引直接在 App.tsx
-│   ├── data/                  # structures.json 加载与校验、助手 SSE 客户端、心动周期与开腔/循环路径（chambers.ts）、3D 场景清单与配色（heartScene.ts）（纯函数,便于测试）
+│   ├── components/            # InfoCard / TriView / HeartModel（懒加载）/ AssistantPanel / CtViewer / CirculationDemo / CirculationDiagram2D / QuizModal / HeartScene（Three.js 3D 心脏,懒加载）;展签索引直接在 App.tsx
+│   ├── data/                  # structures.json 加载与校验、助手 SSE 客户端、心动周期与左右心视角文案（chambers.ts）、血流上下游映射（flow.ts）、双时间尺度与互动关卡（circulationLoop.ts）、3D 场景清单与配色（heartScene.ts）、平滑网格绑定与双套医学配色（palettes.ts）、程序化心肌肌理与左心耳雕塑网格（bioSurface.ts）、X 光聚焦状态（heart.ts）、WebGL 探测（webgl.ts）（纯函数,便于测试）
 │   ├── circulation.css        # 血液循环演示覆盖层样式（深蓝网格舞台、工具栏、图例、CSS2D 标签、窄屏布局,z-index 60 在助手之上）
 │   └── types/
 ├── functions/                 # Qoder Sites Functions（Deno,仅站点托管时运行）

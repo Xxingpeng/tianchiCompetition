@@ -1,7 +1,14 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { HeartModel } from "../components/HeartModel";
-import { dimmedColor, faceTurnAngle, focusedColor, isTap, partColor } from "../data/heart";
+import {
+  dimmedColor,
+  faceTurnAngle,
+  focusMaterialState,
+  focusedColor,
+  isTap,
+  partColor,
+} from "../data/heart";
 import { structure } from "./fixtures";
 
 function channels(hex: string): [number, number, number] {
@@ -62,6 +69,33 @@ describe("整颗心脏的纯判据", () => {
     // 部件或相机落在轴线上时没有确定方位，不转
     expect(faceTurnAngle({ x: 0, y: 0 }, front, 0)).toBeNull();
     expect(faceTurnAngle({ x: 1, y: 0 }, { x: 0, y: 0 }, 0)).toBeNull();
+  });
+
+  it("选中结构时其余部件进入 X 光半透明退让，悬停时适度提亮", () => {
+    expect(focusMaterialState(null, null, "lv")).toMatchObject({
+      transparent: false,
+      opacity: 1,
+      depthWrite: true,
+    });
+    expect(focusMaterialState("lv", null, "lv")).toMatchObject({
+      selected: true,
+      transparent: false,
+      opacity: 1,
+      depthWrite: true,
+      renderOrder: 2,
+    });
+    expect(focusMaterialState("lv", null, "myo")).toMatchObject({
+      selected: false,
+      transparent: true,
+      opacity: 0.15,
+      depthWrite: false,
+      renderOrder: 1,
+    });
+    expect(focusMaterialState("lv", "myo", "myo")).toMatchObject({
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    });
   });
 });
 

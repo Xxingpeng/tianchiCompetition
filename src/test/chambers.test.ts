@@ -7,6 +7,7 @@ import {
   avOpenness,
   chamberCycle,
   chamberPhaseAt,
+  chamberPhaseCopy,
   semilunarOpenness,
   ventricularContraction,
 } from "../data/chambers";
@@ -115,5 +116,23 @@ describe("chamberPhaseAt", () => {
       expect(copy.heading.length).toBeGreaterThan(4);
       expect(copy.detail.length).toBeGreaterThan(12);
     }
+  });
+
+  it("左右心单侧视角与全景充盈期文案符合解剖生理事实", () => {
+    const overviewFill = chamberPhaseCopy("fill", "overview");
+    expect(overviewFill.detail).toContain("右心房中含氧较低的血流入右心室");
+    expect(overviewFill.detail).toContain("左心房中含氧较高的血流入左心室");
+
+    const leftFill = chamberPhaseCopy("fill", "left");
+    expect(leftFill.heading).toContain("二尖瓣");
+    expect(leftFill.detail).toContain("含氧较高的血流入左心室");
+    expect(leftFill.detail).not.toContain("静脉血");
+
+    const rightFill = chamberPhaseCopy("fill", "right");
+    expect(rightFill.heading).toContain("三尖瓣");
+    expect(rightFill.detail).toContain("含氧较低的血流入右心室");
+
+    const eject = chamberPhaseCopy("eject", "overview");
+    expect(eject.detail).toContain("同一时刻同步收缩");
   });
 });

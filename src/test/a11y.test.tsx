@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import axe from "axe-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
+import { CirculationDemo } from "../components/CirculationDemo";
 import { shippedCatalog } from "./fixtures";
 
 function fetchShippedCatalog(): void {
@@ -36,5 +37,13 @@ describe("可访问性", () => {
     render(<App />);
     await screen.findByRole("heading", { name: /结构索引/ });
     expect(screen.getAllByRole("listitem").length).toBeGreaterThanOrEqual(9);
+  });
+
+  it("血液循环 2D 交互与血管连接辨析界面没有 axe 违规", async () => {
+    const { container } = render(<CirculationDemo onClose={() => undefined} initialTab="sketch" />);
+    const results = await axe.run(container, {
+      rules: { "color-contrast": { enabled: false } },
+    });
+    expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
   });
 });

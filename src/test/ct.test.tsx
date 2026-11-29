@@ -2,7 +2,15 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { CtViewer } from "../components/CtViewer";
-import { buildCtContext, ctBaseUrl, ctOverlayUrl, ctSlice, fillCtPattern } from "../data/ct";
+import {
+  buildCtContext,
+  ctBaseUrl,
+  ctOverlayUrl,
+  ctSlice,
+  fillCtPattern,
+  formatSliceLabel,
+  formatSliceLayer,
+} from "../data/ct";
 import { catalog, ctManifest, structure } from "./fixtures";
 
 const lv = structure();
@@ -114,6 +122,10 @@ describe("CtViewer", () => {
     expect(onWindow).toHaveBeenCalledWith("lung");
     await user.click(screen.getByRole("button", { name: /心肌\s*280 体素/ }));
     expect(onSelect).toHaveBeenCalledWith("myo");
+
+    // 点击底部快速定位卡片会同时选中结构并直达最密层
+    await user.click(screen.getByRole("button", { name: /心肌\s*第 49 层/ }));
+    expect(onSelect).toHaveBeenCalledWith("myo");
   });
 
   it("关闭高亮后不叠加 overlay，空层如实提示", () => {
@@ -148,6 +160,14 @@ describe("CtViewer", () => {
     );
     expect(screen.getByText(/本层未见标注/)).toBeInTheDocument();
     expect(screen.getByText(/本层没有标注结构/)).toBeInTheDocument();
+  });
+});
+
+describe("全局 1-based 层号统一格式化", () => {
+  it("与三视图共用 1 ~ 96 层的统一层号换算（例如 lv 轴位下标 30 统一为第 31 层）", () => {
+    expect(formatSliceLayer(30)).toBe(31);
+    expect(formatSliceLabel(30)).toBe("第 31 层");
+    expect(formatSliceLabel(30, 96)).toBe("第 31 / 96 层");
   });
 });
 

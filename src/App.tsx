@@ -4,9 +4,13 @@ import { AssistantPanel } from "./components/AssistantPanel";
 import { CirculationDemo } from "./components/CirculationDemo";
 import { CtViewer } from "./components/CtViewer";
 import { InfoCard } from "./components/InfoCard";
+import { QuizModal } from "./components/QuizModal";
+import { SceneErrorBoundary } from "./components/SceneErrorBoundary";
 import { TriView } from "./components/TriView";
 import { CatalogError, loadCatalog, selectableStructures } from "./data/catalog";
+import type { CirculationTab } from "./data/circulationLoop";
 import { buildCtContext } from "./data/ct";
+import { resolveStructureColor, type ColorTheme } from "./data/palettes";
 import type { Catalog, StructureRecord } from "./types";
 import "./styles.css";
 import "./circulation.css";
@@ -87,13 +91,38 @@ export function App() {
   );
 }
 
+const COLOR_THEME_KEY = "anatomy-sketch-color-theme";
+
+function savedColorTheme(): ColorTheme {
+  try {
+    const raw = localStorage.getItem(COLOR_THEME_KEY);
+    if (raw === "teaching" || raw === "medical") return raw;
+  } catch {
+    // 存储不可用时默认医学写实色。
+  }
+  return "medical";
+}
+
 function Browser({ catalog }: { catalog: Catalog }) {
-  const structures = useMemo(() => selectableStructures(catalog), [catalog]);
+  const rawStructures = useMemo(() => selectableStructures(catalog), [catalog]);
+  const [colorTheme, setColorTheme] = useState<ColorTheme>(savedColorTheme);
+  const structures = useMemo(
+    () =>
+      rawStructures.map((s) => ({
+        ...s,
+        color: resolveStructureColor(s, colorTheme),
+      })),
+    [rawStructures, colorTheme],
+  );
+  const availableIds = useMemo(() => new Set(structures.map((s) => s.id)), [structures]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hoveredDockId, setHoveredDockId] = useState<string | null>(null);
   const [everSelected, setEverSelected] = useState(false);
   const [triOpen, setTriOpen] = useState(true);
   const [ctOpen, setCtOpen] = useState(false);
   const [circOpen, setCircOpen] = useState(false);
+  const [circInitialTab, setCircInitialTab] = useState<CirculationTab>("heartbeat");
+  const [quizOpen, setQuizOpen] = useState(false);
   const ctCloseRef = useRef<HTMLButtonElement>(null);
   const lastFocusRef = useRef<HTMLElement | null>(null);
   const selected = structures.find((s) => s.id === selectedId) ?? null;
@@ -133,6 +162,23 @@ function Browser({ catalog }: { catalog: Catalog }) {
       const best = ct.best_slice[id];
       if (typeof best === "number") setCtIndex(best);
     }
+  }
+
+  function toggleColorTheme(): void {
+    setColorTheme((current) => {
+      const next: ColorTheme = current === "medical" ? "teaching" : "medical";
+      try {
+        localStorage.setItem(COLOR_THEME_KEY, next);
+      } catch {
+        // 忽略本地存储写入异常
+      }
+      return next;
+    });
+  }
+
+  function openCirculation(tab: CirculationTab = "heartbeat"): void {
+    setCircInitialTab(tab);
+    setCircOpen(true);
   }
 
   function openCt(): void {
@@ -198,6 +244,15 @@ function Browser({ catalog }: { catalog: Catalog }) {
   }, [catalog]);
 
   useEffect(() => {
+    if (!selected || ctOpen || circOpen || quizOpen) return;
+    function onKey(event: KeyboardEvent): void {
+      if (event.key === "Escape") closeDetail();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected, ctOpen, circOpen, quizOpen]);
+
+  useEffect(() => {
     if (!ctOpen) return;
     lastFocusRef.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -225,54 +280,87 @@ function Browser({ catalog }: { catalog: Catalog }) {
       }
     >
       <section className="scene-heart" aria-label="心脏三维模型">
-        <Suspense
-          fallback={
-            <section className="heart-viewer">
-              <h2>心脏整体形态</h2>
-              <p role="status">正在准备 3D 视图…</p>
-            </section>
-          }
-        >
-          <HeartModel
-            structures={structures}
-            selectedId={selectedId}
-            hintDismissed={everSelected}
-            turn={turn}
-            onSelect={(structure) => selectStructure(structure.id)}
-          />
-        </Suspense>
+        {!circOpen && (
+          <SceneErrorBoundary
+            fallback={(error, reset) => (
+              <section className="heart-viewer">
+                <h2>心脏整体形态</h2>
+                <p role="status" className="heart-status">
+                  3D 视图加载中断（{error.message}），
+                  <button type="button" onClick={reset}>
+                    点此重试
+                  </button>
+                </p>
+              </section>
+            )}
+          >
+            <Suspense
+              fallback={
+                <section className="heart-viewer">
+                  <h2>心脏整体形态</h2>
+                  <p role="status">正在准备 3D 视图…</p>
+                </section>
+              }
+            >
+              <HeartModel
+                structures={structures}
+                selectedId={selectedId}
+                hintDismissed={everSelected}
+                turn={turn}
+                externalHoveredId={hoveredDockId}
+                colorTheme={colorTheme}
+                onToggleTheme={toggleColorTheme}
+                layoutKey={`${selectedId !== null ? 1 : 0}:${ctOpen ? 1 : 0}:${assistantOpen ? 1 : 0}`}
+                overlayActive={ctOpen}
+                onSelect={(structure) => selectStructure(structure.id)}
+              />
+            </Suspense>
+          </SceneErrorBoundary>
+        )}
       </section>
 
-      <aside className="scene-dock placard" aria-labelledby="placard-heading">
-        <h2 id="placard-heading" className="visually-hidden">
-          结构索引
-        </h2>
-        <input
-          className="placard-search"
-          type="search"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="如：左心室 / left ventricle / LV"
-          aria-label="按编号或名称查找结构"
-          value={dockQuery}
-          onCompositionStart={() => {
-            composingRef.current = true;
-          }}
-          onCompositionEnd={(event) => {
-            composingRef.current = false;
-            searchDock(event.currentTarget.value);
-          }}
-          onChange={(event) => {
-            if (composingRef.current) setDockQuery(event.target.value);
-            else searchDock(event.target.value);
-          }}
-        />
+      <aside className="scene-dock placard hud-panel" aria-labelledby="placard-heading">
+        <div className="placard-top">
+          <h2 id="placard-heading" className="visually-hidden">
+            结构索引
+          </h2>
+          <input
+            className="placard-search"
+            type="search"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="如：左心室 / left ventricle / LV"
+            aria-label="按编号或名称查找结构"
+            value={dockQuery}
+            onCompositionStart={() => {
+              composingRef.current = true;
+            }}
+            onCompositionEnd={(event) => {
+              composingRef.current = false;
+              searchDock(event.currentTarget.value);
+            }}
+            onChange={(event) => {
+              if (composingRef.current) setDockQuery(event.target.value);
+              else searchDock(event.target.value);
+            }}
+          />
+          <button
+            type="button"
+            className="placard-theme-btn"
+            aria-pressed={colorTheme === "medical"}
+            onClick={toggleColorTheme}
+            title="在温润的医学写实色与高对比教学分区色之间切换"
+          >
+            {colorTheme === "medical" ? "写实色" : "分区色"}
+          </button>
+        </div>
         <ul className="placard-index">
           {structures.map((s) => (
             <li key={s.id}>
               <PlacardRow
                 structure={s}
                 active={s.id === selectedId}
+                onHover={(hoverId) => setHoveredDockId(hoverId)}
                 onPick={(id) => selectFromIndex(id)}
               />
             </li>
@@ -290,33 +378,33 @@ function Browser({ catalog }: { catalog: Catalog }) {
         <div className="scene-actions">
           <button
             type="button"
-            className="ct-cta ct-primary"
+            className="ct-cta circulation-primary"
+            aria-haspopup="dialog"
+            onClick={() => openCirculation("heartbeat")}
+          >
+            <span>🩸 看血液循环</span>
+            <span className="ct-cta-sub">心动周期 · 双循环路径</span>
+          </button>
+          <button
+            type="button"
+            className="ct-cta ct-secondary"
             aria-controls={ctOpen ? "ct-drawer" : undefined}
             aria-expanded={ctOpen}
             onClick={openCt}
             disabled={!ct}
           >
-            <span>看 CT</span>
+            <span>🩻 看 CT</span>
             <span className="ct-cta-sub">
               {ct ? `${ct.slice_count} 层 · 纵隔窗 / 肺窗` : "CT 资产未载入"}
             </span>
-          </button>
-          <button
-            type="button"
-            className="ct-cta circulation-cta"
-            aria-haspopup="dialog"
-            onClick={() => setCircOpen(true)}
-          >
-            <span>看血液循环</span>
-            <span className="ct-cta-sub">肺循环 + 体循环 · 含氧血去向</span>
           </button>
         </div>
       )}
 
       {selected && (
-        <aside className="detail-panel" aria-labelledby="detail-heading">
+        <aside className="detail-panel hud-panel" aria-labelledby="detail-heading">
           <div className="detail-head">
-            <div>
+            <div className="detail-head-title">
               <p className="eyebrow">当前结构</p>
               <h2 id="detail-heading" className="visually-hidden">
                 结构详情
@@ -328,31 +416,35 @@ function Browser({ catalog }: { catalog: Catalog }) {
               aria-label="关闭结构说明"
               onClick={closeDetail}
             >
-              ×
+              <span aria-hidden="true">←</span> 返回总览 <span className="detail-esc">Esc</span>
             </button>
           </div>
 
-          <InfoCard structure={selected} />
+          <InfoCard
+            structure={selected}
+            availableIds={availableIds}
+            onSelectStructure={(id) => selectFromIndex(id)}
+          />
 
           <div className="detail-actions">
             <button
               type="button"
-              className="ct-cta detail-cta"
+              className="ct-cta circulation-primary"
+              aria-haspopup="dialog"
+              onClick={() => openCirculation("heartbeat")}
+            >
+              <span>🩸 看血液循环</span>
+              <span className="ct-cta-sub">双循环路线 · 搏动演示</span>
+            </button>
+            <button
+              type="button"
+              className="circ-link"
               aria-controls={ctOpen ? "ct-drawer" : undefined}
               aria-expanded={ctOpen}
               onClick={openCt}
               disabled={!ct}
             >
-              <span>看 CT</span>
-              <span className="ct-cta-sub">从 {selected.name} 最密层开始</span>
-            </button>
-            <button
-              type="button"
-              className="circ-link"
-              aria-haspopup="dialog"
-              onClick={() => setCircOpen(true)}
-            >
-              看血液循环 <span>肺循环 + 体循环</span>
+              🩻 看 CT <span>从 {selected.name} 最密层开始</span>
             </button>
           </div>
 
@@ -423,9 +515,43 @@ function Browser({ catalog }: { catalog: Catalog }) {
         structureCount={structures.length}
         onOpenChange={setAssistantOpen}
         onWidthChange={setAssistantWidth}
+        onOpenSketchGame={() => openCirculation("sketch")}
+        onOpenQuiz={() => setQuizOpen(true)}
       />
 
-      {circOpen && <CirculationDemo onClose={() => setCircOpen(false)} />}
+      {circOpen && (
+        <SceneErrorBoundary
+          fallback={(error) => (
+            <div
+              className="circulation"
+              role="dialog"
+              aria-modal="true"
+              aria-label="血液循环演示恢复"
+            >
+              <header className="circ-head">
+                <h2>血液循环演示</h2>
+                <button type="button" className="circ-close" onClick={() => setCircOpen(false)}>
+                  关闭演示 <span className="circ-esc">Esc</span>
+                </button>
+              </header>
+              <div className="circ-2d-takeover">
+                <p role="alert" className="circ-webgl-banner">
+                  演示初始化异常：{error.message}。请点击右上角关闭后重试。
+                </p>
+              </div>
+            </div>
+          )}
+        >
+          <CirculationDemo initialTab={circInitialTab} onClose={() => setCircOpen(false)} />
+        </SceneErrorBoundary>
+      )}
+
+      {quizOpen && (
+        <QuizModal
+          onClose={() => setQuizOpen(false)}
+          onLaunchCirculation={(tab) => openCirculation(tab)}
+        />
+      )}
     </div>
   );
 }
@@ -434,10 +560,12 @@ function PlacardRow({
   structure,
   active,
   onPick,
+  onHover,
 }: {
   structure: StructureRecord;
   active: boolean;
   onPick: (id: string) => void;
+  onHover: (id: string | null) => void;
 }) {
   return (
     <button
@@ -445,6 +573,10 @@ function PlacardRow({
       className="placard-row"
       aria-pressed={active}
       onClick={() => onPick(structure.id)}
+      onPointerEnter={() => onHover(structure.id)}
+      onPointerLeave={() => onHover(null)}
+      onFocus={() => onHover(structure.id)}
+      onBlur={() => onHover(null)}
       style={{ "--row-color": structure.color } as CSSProperties}
     >
       <span className="placard-no" aria-hidden="true">

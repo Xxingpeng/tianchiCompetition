@@ -21,6 +21,55 @@ export function partColor(selectedId: string | null, structureId: string, baseHe
   return selectedId === structureId ? focusedColor(baseHex) : dimmedColor(baseHex);
 }
 
+export interface FocusMaterialState {
+  selected: boolean;
+  transparent: boolean;
+  opacity: number;
+  depthWrite: boolean;
+  emissiveHex: number;
+  renderOrder: number;
+}
+
+/**
+ * 选中结构的 X 光半透明聚焦状态：未选中结构退让至 0.15 透明度并关闭 depthWrite，
+ * 让内部心腔与血管接口清晰可见；悬停未选中件时略微抬升便于预览点选。
+ */
+export function focusMaterialState(
+  selectedId: string | null,
+  hoveredId: string | null,
+  structureId: string,
+): FocusMaterialState {
+  if (selectedId === null) {
+    return {
+      selected: false,
+      transparent: false,
+      opacity: 1,
+      depthWrite: true,
+      emissiveHex: hoveredId === structureId ? 0x1e293b : 0x000000,
+      renderOrder: hoveredId === structureId ? 2 : 1,
+    };
+  }
+  const isSelected = selectedId === structureId;
+  if (isSelected) {
+    return {
+      selected: true,
+      transparent: false,
+      opacity: 1,
+      depthWrite: true,
+      emissiveHex: 0x2a1215,
+      renderOrder: 2,
+    };
+  }
+  return {
+    selected: false,
+    transparent: true,
+    opacity: hoveredId === structureId ? 0.42 : 0.15,
+    depthWrite: false,
+    emissiveHex: hoveredId === structureId ? 0x162436 : 0x000000,
+    renderOrder: 1,
+  };
+}
+
 /** 位移不超过这个像素数才算"点击部件"，否则算拖拽旋转。 */
 export const TAP_SLOP_PX = 4;
 

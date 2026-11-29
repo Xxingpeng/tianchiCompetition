@@ -2,7 +2,27 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { faceTurnAngle, focusedColor, isTap, partColor } from "../data/heart";
+import {
+  computeHudSafeRect,
+  computeStageFraming,
+  createSmoothAuricleGeometry,
+  ensureProceduralUVs,
+  fitDistanceToSafeZone,
+  makeMyocardiumBumpTexture,
+  normalizeHeartRig,
+  type RelativeRect,
+  type SafeRect,
+} from "../data/bioSurface";
+import { faceTurnAngle, focusMaterialState, focusedColor, isTap, partColor } from "../data/heart";
+import { fetchHeartManifest, type HeartManifest, type Vec3 } from "../data/heartScene";
+import {
+  REFERENCE_HEART_PARTS,
+  REFERENCE_PART_COLORS,
+  SMOOTH_HEART_BINDINGS,
+  STUMP_OWNER_MAP,
+  type ColorTheme,
+} from "../data/palettes";
+import { hasWebGL } from "../data/webgl";
 import type { StructureRecord } from "../types";
 
 type Status = { kind: "loading" } | { kind: "ready" } | { kind: "failed"; reason: string };
@@ -15,44 +35,60 @@ interface Props {
   hintDismissed?: boolean;
   /** 从索引点选结构时递增的令牌：把该部件转到正面并追随打光。 */
   turn?: { id: string; token: number } | null;
+  /** 左侧索引悬停时同步高亮 3D 部件轮廓。 */
+  externalHoveredId?: string | null;
+  /** 当前解剖配色模式（医学写实色 / 教学分区色）。 */
+  colorTheme?: ColorTheme;
+  onToggleTheme?: () => void;
+  /** 外部布局状态签名（详情/CT/助手显隐变化时触发重新居中与定距）。 */
+  layoutKey?: string;
+  /** CT 抽屉等全屏浮层遮挡期间暂停安全区测算，避免对 visibility:hidden 的面板误取景。 */
+  overlayActive?: boolean;
+}
+
+interface SyncAppearanceOptions {
+  selectedId: string | null;
+  hoveredId: string | null;
+  xrayOverview: boolean;
+  colorById: ReadonlyMap<string, string>;
+  theme: ColorTheme;
 }
 
 interface SceneApi {
   dolly: (factor: number) => void;
   reset: () => void;
-  applySelection: (selectedId: string | null) => void;
+  refit: (force?: boolean) => void;
+  syncAppearance: (options: SyncAppearanceOptions) => void;
   turnTo: (id: string | null) => void;
   setPulse: (enabled: boolean) => void;
   setSpotlight: (enabled: boolean) => void;
+  setDragMode: (mode: "rotate" | "pan") => void;
 }
 
-// 渲染缓冲按容器尺寸 × 设备像素比自适应，只设上限：宽屏用满物理像素，小屏不浪费填充率。
 const MAX_BUFFER = 2048;
 const NO_WEBGL = "当前环境不支持 WebGL，整体 3D 视图已停用。";
-// 包围盒高度占舞台 70% 反推距离；7° 右前斜给台阶面多一个受光角度，不死板贴正。
 const HOME_FOV = 35;
-const HOME_HEIGHT_RATIO = 0.7;
-const HOME_WIDTH_RATIO = 0.78;
+// 8 顶点包围盒占净空白区约 74%–75%，折算心尖与血管收窄后的实际视觉轮廓恰好占空白区 ~70%。
+const HOME_SAFE_FILL = 0.74;
+const HOME_DETAIL_FILL = 0.75;
 const HOME_AZIMUTH = (7 * Math.PI) / 180;
-// 舞台聚光灯：选中结构后 600ms 内把光心移到该结构，并收窄锥角。
-const SPOT_INTENSITY = 3.1;
-const SPOT_AMBIENT = 0.5;
-const SPOT_ANGLE = 0.32;
+const SPOT_INTENSITY = 2.85;
+const SPOT_AMBIENT = 0.82;
+const SPOT_ANGLE = 0.34;
 const SPOT_FOLLOW_ANGLE = 0.24;
 const FOLLOW_MS = 600;
-// 索引点选后整颗心脏转到该部件正对相机的时长。
 const TURN_MS = 800;
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
-// 72 次/分的“扑通”双搏动：0.16 处主搏动、0.40 处次搏动，其余时间为舒张期。
 const BEAT_PERIOD_MS = 60_000 / 72;
 const LUB_GAIN = 0.015;
 const DUB_GAIN = 0.007;
+
+const MUSCULAR_IDS = new Set(["myo", "la", "ra", "lv", "rv", "lxa"]);
 
 function prefersReducedMotion(): boolean {
   return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
 }
 
-/** 单个搏动包络：峰值 1，边缘为 0 且一阶导连续，周期回绕时不会跳变。 */
 function beatBump(phase: number, center: number, width: number): number {
   const distance = Math.abs(phase - center);
   if (distance >= width) return 0;
@@ -64,19 +100,34 @@ function pulseScaleAt(elapsedMs: number): number {
   return 1 + LUB_GAIN * beatBump(phase, 0.16, 0.1) + DUB_GAIN * beatBump(phase, 0.4, 0.08);
 }
 
-/** 探测放在渲染期：没有 WebGL 时整块区域直接不挂载，不必在 effect 里改状态。 */
-function hasWebGL(): boolean {
-  try {
-    const canvas = document.createElement("canvas");
-    return Boolean(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
-  } catch {
-    return false;
-  }
+function toVec3(v: Vec3): THREE.Vector3 {
+  return new THREE.Vector3(v[0], v[1], v[2]);
+}
+
+function createLightweightBioMaterial(
+  baseColorHex: string,
+  bumpMap: THREE.Texture | null,
+  isMuscular: boolean,
+): THREE.MeshPhysicalMaterial {
+  return new THREE.MeshPhysicalMaterial({
+    color: new THREE.Color(baseColorHex),
+    roughness: isMuscular ? 0.38 : 0.3,
+    metalness: 0.02,
+    clearcoat: isMuscular ? 0.32 : 0.38,
+    clearcoatRoughness: isMuscular ? 0.26 : 0.2,
+    sheen: 0.36,
+    sheenColor: new THREE.Color(baseColorHex).offsetHSL(0, 0.05, 0.24),
+    bumpMap: isMuscular ? bumpMap : null,
+    bumpScale: isMuscular ? 0.011 : 0,
+    side: THREE.DoubleSide,
+  });
 }
 
 /**
- * 整颗心脏：9 个部件 GLB 共用同一套世界毫米坐标（见 tools/asset_pipeline/surface.py），
- * 放进同一个场景即自动拼合成型，不需要任何配准。点击部件选结构，悬停显示名称。
+ * 首页高精度平滑 3D 心脏：
+ * - 采用 BP3D 平滑解剖网格（无 96³ 体素台阶纹），整合完整 4 支肺静脉、上/下腔静脉、冠状血管网与空心大血管管口；
+ * - 左心耳按左心房真实包围盒平滑雕塑贴合；
+ * - 支持程序化心肌纤维凹凸肌理、X 光半透明聚焦、全景心腔透视开关与写实色/分区色即时切换。
  */
 export function HeartModel({
   structures,
@@ -84,6 +135,11 @@ export function HeartModel({
   onSelect,
   hintDismissed = false,
   turn = null,
+  externalHoveredId = null,
+  colorTheme = "medical",
+  onToggleTheme,
+  layoutKey = "",
+  overlayActive = false,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const supported = useMemo(() => hasWebGL(), []);
@@ -91,13 +147,32 @@ export function HeartModel({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [pulseEnabled, setPulseEnabled] = useState(() => !prefersReducedMotion());
   const [spotEnabled, setSpotlightEnabled] = useState(true);
+  const [xrayOverview, setXrayOverview] = useState(false);
+  const [dragMode, setDragMode] = useState<"rotate" | "pan">("rotate");
+
   const apiRef = useRef<SceneApi | null>(null);
-  // 回调每次渲染都是新函数；用 ref 接住，避免重新加载 9 个 GLB。
   const onSelectRef = useRef(onSelect);
+  const structuresRef = useRef(structures);
+  const xrayRef = useRef(xrayOverview);
+  const selectedIdRef = useRef(selectedId);
+  const dragModeRef = useRef(dragMode);
+  const overlayActiveRef = useRef(overlayActive);
+
+  // 仅当结构集合本身变化时才重新加载 GLB；切换配色只走材质热更新（0 网络请求）。
+  const structureKey = useMemo(
+    () => structures.map((s) => `${s.id}:${s.mesh}`).join("|"),
+    [structures],
+  );
+  const colorById = useMemo(() => new Map(structures.map((s) => [s.id, s.color])), [structures]);
 
   useEffect(() => {
     onSelectRef.current = onSelect;
-  }, [onSelect]);
+    structuresRef.current = structures;
+    xrayRef.current = xrayOverview;
+    selectedIdRef.current = selectedId;
+    dragModeRef.current = dragMode;
+    overlayActiveRef.current = overlayActive;
+  }, [onSelect, structures, xrayOverview, selectedId, dragMode, overlayActive]);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -110,10 +185,26 @@ export function HeartModel({
   useEffect(() => {
     const host = hostRef.current;
     if (!supported || !host) return;
+    const initialStructures = structuresRef.current;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    } catch (error: unknown) {
+      let aborted = false;
+      const reason = `3D 渲染上下文初始化失败：${error instanceof Error ? error.message : String(error)}`;
+      queueMicrotask(() => {
+        if (!aborted) setStatus({ kind: "failed", reason });
+      });
+      return () => {
+        aborted = true;
+      };
+    }
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.04;
     renderer.domElement.style.width = "100%";
     renderer.domElement.style.height = "100%";
     renderer.domElement.style.display = "block";
@@ -121,46 +212,101 @@ export function HeartModel({
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(HOME_FOV, 1, 0.01, 100);
-    // GLB 的 +z 是“上”。把相机上方向也对齐 +z，初始画面就是解剖学直立位，
-    // 横向拖拽才会绕人体上下轴旋转，而不是像方向盘一样滚转。
     camera.up.set(0, 0, 1);
-    // 舞台灯只有一盏暖白聚光灯做主光；半球光只兜环境底噪，冷补光只保背光面轮廓。
-    const ambient = new THREE.HemisphereLight(0xe9eefb, 0x241f1b, SPOT_AMBIENT);
+
+    // 冷暖双色半球光 + 主聚光灯 + 背部轮廓补光：消除暗部死黑并凸显湿润心外膜高光。
+    const ambient = new THREE.HemisphereLight(0xdbeafe, 0x3b181f, SPOT_AMBIENT);
     scene.add(ambient);
 
-    const spot = new THREE.SpotLight(0xfff1dd, SPOT_INTENSITY, 0, SPOT_ANGLE, 0.62, 0);
-    spot.position.set(-1.5, -3.4, 2.1);
+    const spot = new THREE.SpotLight(0xfff3e2, SPOT_INTENSITY, 0, SPOT_ANGLE, 0.65, 0);
+    spot.position.set(-1.5, -3.4, 2.2);
     spot.castShadow = true;
     spot.shadow.mapSize.set(1024, 1024);
+    spot.shadow.camera.near = 1;
+    spot.shadow.camera.far = 12;
     spot.shadow.bias = -0.0005;
     spot.shadow.normalBias = 0.02;
     scene.add(spot);
     scene.add(spot.target);
 
-    const rim = new THREE.DirectionalLight(0x9db4d6, 0.45);
-    rim.position.set(1.1, 0.9, -0.7);
+    const rim = new THREE.DirectionalLight(0xa5c4eb, 0.62);
+    rim.position.set(1.2, 1.1, -0.6);
     scene.add(rim);
 
-    // 浮尘：静态微粒，只保留在灯位到心脏的一带。
     const dust = makeDust(spot.position, spot.target.position, SPOT_ANGLE);
     scene.add(dust);
 
     const root = new THREE.Group();
+    const pivot = new THREE.Group();
+    root.add(pivot);
     scene.add(root);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = false;
-    controls.addEventListener("change", () => renderer.render(scene, camera));
-    // 真正拖过才算用户改过视角；单击选中触发的侧栏开合仍然自动重新构图。
+    controls.enablePan = true;
+    controls.screenSpacePanning = true;
+    controls.panSpeed = 1.05;
+    controls.rotateSpeed = 0.88;
+    controls.mouseButtons = {
+      LEFT: THREE.MOUSE.ROTATE,
+      MIDDLE: THREE.MOUSE.PAN,
+      RIGHT: THREE.MOUSE.PAN,
+    };
+    controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    };
     let userMoved = false;
+    controls.addEventListener("change", () => renderer.render(scene, camera));
 
-    const materials = new Map<string, THREE.MeshStandardMaterial[]>();
+    function setDragModeInternal(mode: "rotate" | "pan"): void {
+      if (mode === "pan") {
+        controls.mouseButtons = {
+          LEFT: THREE.MOUSE.PAN,
+          MIDDLE: THREE.MOUSE.PAN,
+          RIGHT: THREE.MOUSE.ROTATE,
+        };
+        controls.touches = {
+          ONE: THREE.TOUCH.PAN,
+          TWO: THREE.TOUCH.DOLLY_ROTATE,
+        };
+        renderer.domElement.style.cursor = "grab";
+      } else {
+        controls.mouseButtons = {
+          LEFT: THREE.MOUSE.ROTATE,
+          MIDDLE: THREE.MOUSE.PAN,
+          RIGHT: THREE.MOUSE.PAN,
+        };
+        controls.touches = {
+          ONE: THREE.TOUCH.ROTATE,
+          TWO: THREE.TOUCH.DOLLY_PAN,
+        };
+        renderer.domElement.style.cursor = "";
+      }
+    }
+
+    const myoBump = makeMyocardiumBumpTexture();
+    const materials = new Map<string, THREE.MeshPhysicalMaterial[]>();
+    const structureMeshes = new Map<string, THREE.Mesh[]>();
     const ghostMaterials = new Map<string, THREE.MeshBasicMaterial>();
     const ghosts = new Map<string, THREE.Mesh[]>();
-    const baseColors = new Map<string, string>();
+
+    // 附属解剖层（冠状动脉、冠状窦、上下腔静脉）与空心血管断口材质
+    const coronaryMeshes: {
+      kind: "arteries" | "sinus";
+      material: THREE.MeshPhysicalMaterial;
+      meshes: THREE.Mesh[];
+    }[] = [];
+    const venaCavaMaterials: THREE.MeshPhysicalMaterial[] = [];
+    const stumpGroups: {
+      ownerId: string;
+      rimMaterial: THREE.MeshStandardMaterial;
+      innerMaterials: THREE.MeshStandardMaterial[];
+      group: THREE.Group;
+    }[] = [];
+
     let ready = false;
     let baseScale = 1;
-    const baseCenter = new THREE.Vector3();
     let pulseOn = false;
     let pulseFrame = 0;
     let pulseStartedAt = 0;
@@ -169,14 +315,11 @@ export function HeartModel({
     function paintPulse(now: number): void {
       const scale = baseScale * pulseScaleAt(now - pulseStartedAt);
       root.scale.setScalar(scale);
-      // 归一化后模型中心在原点；缩放时同步平移，保证搏动围绕心脏中心而不是场景原点。
-      root.position.copy(baseCenter).multiplyScalar(-scale);
       renderer.render(scene, camera);
     }
 
     function pulseStep(now: number): void {
       if (!pulseOn) return;
-      // 搏动只需约 30 帧/秒，省一点 GPU；慢节律下肉眼看不出差别。
       if (now - lastPulsePaint >= 33) {
         lastPulsePaint = now;
         paintPulse(now);
@@ -196,35 +339,89 @@ export function HeartModel({
       pulseOn = false;
       cancelAnimationFrame(pulseFrame);
       root.scale.setScalar(baseScale);
-      root.position.copy(baseCenter).multiplyScalar(-baseScale);
       renderer.render(scene, camera);
     }
 
-    /** 7° 右前斜取景：高度按包围盒 70%，横向按旋转后的投影宽兜底，心脏落在页面正中。 */
+    function measureSafeRect(hostNode: HTMLElement): SafeRect {
+      const hostRect = hostNode.getBoundingClientRect();
+      const w = Math.max(1, hostRect.width);
+      const h = Math.max(1, hostRect.height);
+      const shell = hostNode.closest(".scene-shell");
+      if (!shell) return computeHudSafeRect(w, h, {});
+
+      const visibleRelativeRect = (selector: string): RelativeRect | null => {
+        const el = shell.querySelector(selector);
+        if (!(el instanceof HTMLElement)) return null;
+        const style = window.getComputedStyle(el);
+        if (style.display === "none" || style.visibility === "hidden") return null;
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return null;
+        return {
+          x: r.left - hostRect.left,
+          y: r.top - hostRect.top,
+          width: r.width,
+          height: r.height,
+        };
+      };
+
+      return computeHudSafeRect(w, h, {
+        dock: visibleRelativeRect(".scene-dock"),
+        detail: visibleRelativeRect(".detail-panel"),
+        actions: visibleRelativeRect(".scene-actions"),
+        status: visibleRelativeRect(".heart-status"),
+        buttons: visibleRelativeRect(".heart-buttons"),
+      });
+    }
+
+    function applyCameraViewOffset(hostNode: HTMLElement): {
+      safeWidth: number;
+      safeHeight: number;
+    } {
+      const width = Math.max(1, hostNode.clientWidth);
+      const height = Math.max(1, hostNode.clientHeight);
+      const framing = computeStageFraming(width, height, measureSafeRect(hostNode));
+      camera.aspect = width / height;
+      if (Math.abs(framing.offsetX) > 1 || Math.abs(framing.offsetY) > 1) {
+        camera.setViewOffset(width, height, framing.offsetX, framing.offsetY, width, height);
+      } else {
+        camera.clearViewOffset();
+      }
+      camera.updateProjectionMatrix();
+      return { safeWidth: framing.safeWidth, safeHeight: framing.safeHeight };
+    }
+
     function frameHome(): void {
+      const node = hostRef.current;
+      if (!node || overlayActiveRef.current) return;
       const box = new THREE.Box3().setFromObject(root);
       if (box.isEmpty()) return;
-      const size = box.getSize(new THREE.Vector3());
+      const width = Math.max(1, node.clientWidth);
+      const height = Math.max(1, node.clientHeight);
+      const { safeWidth, safeHeight } = applyCameraViewOffset(node);
       const center = box.getCenter(new THREE.Vector3());
-      const tanHalf = Math.tan((HOME_FOV * Math.PI) / 360);
-      const byHeight = size.z / 2 / (tanHalf * HOME_HEIGHT_RATIO);
-      const projectedWidth = size.x * Math.cos(HOME_AZIMUTH) + size.y * Math.sin(HOME_AZIMUTH);
-      const byWidth =
-        projectedWidth / 2 / (tanHalf * HOME_WIDTH_RATIO * Math.max(camera.aspect, 0.5));
-      const distance = Math.max(byHeight, byWidth);
+      const targetFill = safeHeight < height * 0.5 ? HOME_DETAIL_FILL : HOME_SAFE_FILL;
+      const distance = fitDistanceToSafeZone(
+        box,
+        camera,
+        HOME_AZIMUTH,
+        width,
+        height,
+        safeWidth,
+        safeHeight,
+        targetFill,
+      );
       camera.position.set(
         center.x - distance * Math.sin(HOME_AZIMUTH),
         center.y - distance * Math.cos(HOME_AZIMUTH),
         center.z,
       );
       controls.target.copy(center);
-      controls.minDistance = distance / 4;
+      controls.minDistance = distance / 5;
       controls.maxDistance = distance * 6;
       controls.update();
       renderer.render(scene, camera);
     }
 
-    /** 缓冲跟随容器与设备像素比；没被用户移动过时顺带重算机位，侧栏开合不会裁掉心脏。 */
     function resize(): void {
       const node = hostRef.current;
       if (!node) return;
@@ -233,8 +430,8 @@ export function HeartModel({
       const dpr = window.devicePixelRatio || 1;
       renderer.setPixelRatio(Math.max(0.5, Math.min(dpr, MAX_BUFFER / Math.max(width, height))));
       renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
+      if (overlayActiveRef.current) return;
+      applyCameraViewOffset(node);
       if (!ready) return;
       if (userMoved) renderer.render(scene, camera);
       else frameHome();
@@ -270,10 +467,8 @@ export function HeartModel({
       if (k < 1) tweenFrame = requestAnimationFrame(followFrame);
     }
 
-    /** 选中结构时把光心移向它的包围盒中心并收窄锥角；减弱动效时一步到位。 */
     function aimSpot(id: string | null): void {
       const focus = id ? focusTargets.get(id) : undefined;
-      // 心脏转过之后，光心也要按同一个绕 z 的转角跟过去。
       const to = focus ? focus.clone().applyAxisAngle(Z_AXIS, root.rotation.z) : homeSpotTarget;
       const angle = focus ? SPOT_FOLLOW_ANGLE : SPOT_ANGLE;
       cancelAnimationFrame(tweenFrame);
@@ -292,7 +487,6 @@ export function HeartModel({
       tweenFrame = requestAnimationFrame(followFrame);
     }
 
-    /** 转到正面的过程中，光心贴着部件走，锥角同步收窄，停下时已经打好光。 */
     function turnStep(now: number): void {
       const k = Math.min(1, (now - spinStart) / TURN_MS);
       const eased = k * k * (3 - 2 * k);
@@ -307,7 +501,6 @@ export function HeartModel({
       if (k < 1) turnFrame = requestAnimationFrame(turnStep);
     }
 
-    /** 让整颗心脏绕解剖上下轴转到该部件正对相机；追光一起结束在部件中心。 */
     function turnTo(id: string | null): void {
       if (!ready || !id) return;
       const focus = focusTargets.get(id);
@@ -346,28 +539,121 @@ export function HeartModel({
       if (enabled === spotOn) return;
       spotOn = enabled;
       spot.intensity = enabled ? SPOT_INTENSITY : 0;
-      // 关灯时换回更柔和的整体照明，保留可读性，只是失去舞台明暗关系。
-      ambient.intensity = enabled ? SPOT_AMBIENT : 1.7;
-      rim.intensity = enabled ? 0.45 : 1.2;
+      ambient.intensity = enabled ? SPOT_AMBIENT : 1.75;
+      rim.intensity = enabled ? 0.62 : 1.25;
       dust.visible = enabled;
       if (enabled) aimSpot(lastSelectedId);
       else paintFollow();
     }
 
-    function applySelection(id: string | null): void {
+    function syncAppearance({
+      selectedId: id,
+      hoveredId: activeHoverId,
+      xrayOverview: xray,
+      colorById: palette,
+      theme,
+    }: SyncAppearanceOptions): void {
+      const selectedChanged = lastSelectedId !== id;
       lastSelectedId = id;
+
       for (const [structureId, list] of materials) {
-        const base = baseColors.get(structureId) ?? "#ffffff";
+        const base = palette.get(structureId) ?? "#cc6b79";
         const tint = partColor(id, structureId, base);
-        for (const material of list) material.color.set(tint);
+        let matState = focusMaterialState(id, activeHoverId, structureId);
+
+        // 全景心腔透视开启且未单选某结构时，把心肌外壳降为 0.22 半透明，露出内部左右心室与乳头肌。
+        if (id === null && xray && structureId === "myo") {
+          matState = {
+            selected: false,
+            transparent: true,
+            opacity: activeHoverId === "myo" ? 0.38 : 0.2,
+            depthWrite: false,
+            emissiveHex: 0x000000,
+            renderOrder: 1,
+          };
+        } else if (id === null && xray && (structureId === "lv" || structureId === "rv")) {
+          matState = {
+            ...matState,
+            renderOrder: 2,
+          };
+        }
+
+        for (const material of list) {
+          material.color.set(tint);
+          material.sheenColor.set(base).offsetHSL(0, 0.05, 0.24);
+          if (material.transparent !== matState.transparent) {
+            material.transparent = matState.transparent;
+            material.needsUpdate = true;
+          }
+          material.opacity = matState.opacity;
+          material.depthWrite = matState.depthWrite;
+          material.emissive.setHex(matState.emissiveHex);
+        }
+
+        const ghostMat = ghostMaterials.get(structureId);
+        if (ghostMat) ghostMat.color.set(focusedColor(base));
+
+        const meshes = structureMeshes.get(structureId);
+        if (meshes) {
+          for (const mesh of meshes) mesh.renderOrder = matState.renderOrder;
+        }
       }
-      // 透显只服务当前选中的结构：未选中时所有副本隐藏，画面仍是纯不透明黏土。
+
       for (const [structureId, list] of ghosts) {
         const on = id === structureId;
         for (const ghost of list) ghost.visible = on;
       }
-      aimSpot(id);
-      renderer.render(scene, camera);
+
+      const refColors = REFERENCE_PART_COLORS[theme];
+      // 上下腔静脉跟随右心房状态
+      const raState = focusMaterialState(id, activeHoverId, "ra");
+      for (const mat of venaCavaMaterials) {
+        mat.color.set(partColor(id, "ra", refColors.venaCava));
+        if (mat.transparent !== raState.transparent) {
+          mat.transparent = raState.transparent;
+          mat.needsUpdate = true;
+        }
+        mat.opacity = raState.opacity;
+        mat.depthWrite = raState.depthWrite;
+      }
+
+      // 冠状动脉与冠状窦跟随心肌外壳透明度，避免透视心腔时遮挡视线
+      const myoDimmed = (id !== null && id !== "myo") || (id === null && xray);
+      for (const item of coronaryMeshes) {
+        const hex = item.kind === "arteries" ? refColors.coronaryArteries : refColors.coronarySinus;
+        item.material.color.set(id === null ? hex : partColor(id, "myo", hex));
+        if (item.material.transparent !== myoDimmed) {
+          item.material.transparent = myoDimmed;
+          item.material.needsUpdate = true;
+        }
+        item.material.opacity = myoDimmed ? 0.14 : 1;
+        item.material.depthWrite = !myoDimmed;
+      }
+
+      // 大血管空心断口随对应血管同步显隐/半透明退让
+      for (const stump of stumpGroups) {
+        const ownerBase =
+          stump.ownerId === "ra" ? refColors.venaCava : (palette.get(stump.ownerId) ?? "#cf6a5c");
+        const ownerState = focusMaterialState(id, activeHoverId, stump.ownerId);
+        stump.rimMaterial.color.set(ownerBase).multiplyScalar(0.62);
+        if (stump.rimMaterial.transparent !== ownerState.transparent) {
+          stump.rimMaterial.transparent = ownerState.transparent;
+          stump.rimMaterial.needsUpdate = true;
+        }
+        stump.rimMaterial.opacity = ownerState.opacity;
+        stump.rimMaterial.depthWrite = ownerState.depthWrite;
+        for (const inner of stump.innerMaterials) {
+          if (inner.transparent !== ownerState.transparent) {
+            inner.transparent = ownerState.transparent;
+            inner.needsUpdate = true;
+          }
+          inner.opacity = ownerState.selected || id === null ? 1 : 0.12;
+          inner.depthWrite = ownerState.depthWrite;
+        }
+      }
+
+      if (selectedChanged) aimSpot(id);
+      else renderer.render(scene, camera);
     }
 
     apiRef.current = {
@@ -384,10 +670,29 @@ export function HeartModel({
         if (spotOn) aimSpot(lastSelectedId);
         frameHome();
       },
-      applySelection,
+      refit: (force = false) => {
+        if (!ready || overlayActiveRef.current) return;
+        const node = hostRef.current;
+        if (!node) return;
+        if (force) {
+          userMoved = false;
+          if (selectedIdRef.current === null) {
+            cancelAnimationFrame(turnFrame);
+            root.rotation.z = 0;
+          }
+          frameHome();
+        } else if (userMoved) {
+          applyCameraViewOffset(node);
+          renderer.render(scene, camera);
+        } else {
+          frameHome();
+        }
+      },
+      syncAppearance,
       turnTo,
       setPulse,
       setSpotlight,
+      setDragMode: setDragModeInternal,
     };
 
     const observer = new ResizeObserver(() => resize());
@@ -405,147 +710,341 @@ export function HeartModel({
         -((event.clientY - rect.top) / rect.height) * 2 + 1,
       );
       raycaster.setFromCamera(pointer, camera);
-      const hit = raycaster.intersectObject(root, true)[0];
-      if (!hit) return null;
-      const raw: unknown = (hit.object.userData as Record<string, unknown>).structureId;
-      return typeof raw === "string" ? raw : null;
+      const intersections = raycaster.intersectObject(root, true);
+      const hits: string[] = [];
+      for (const item of intersections) {
+        const data = item.object.userData as Record<string, unknown>;
+        if (data.isGhost === true || data.isReference === true) continue;
+        if (typeof data.structureId === "string") {
+          hits.push(data.structureId);
+        }
+      }
+      if (hits.length === 0) return null;
+      // 当开启“心腔透视”或已选中左/右心室时，允许射线穿透外层心肌直接点选内部心室腔。
+      const seeThroughMyo =
+        xrayRef.current || selectedIdRef.current === "lv" || selectedIdRef.current === "rv";
+      if (seeThroughMyo) {
+        const inner = hits.find((id) => id !== "myo");
+        if (inner) return inner;
+      }
+      return hits[0] ?? null;
     }
 
     let downX = 0;
     let downY = 0;
     let downId: string | null = null;
+    let downButton = 0;
 
     function onPointerDown(event: PointerEvent): void {
       downX = event.clientX;
       downY = event.clientY;
-      downId = pick(event);
+      downButton = event.button;
+      downId = event.button === 0 ? pick(event) : null;
+      if (
+        dragModeRef.current === "pan" ||
+        event.button === 2 ||
+        event.button === 1 ||
+        event.shiftKey
+      ) {
+        renderer.domElement.style.cursor = "grabbing";
+      }
     }
 
-    /** 按下载与抬起都算过一遍：拖拽超过阈值不当作点击,按下时命中的部件在抬起略偏时仍然有效。 */
     function onPointerUp(event: PointerEvent): void {
+      renderer.domElement.style.cursor = dragModeRef.current === "pan" ? "grab" : "";
+      if (downButton !== 0) return;
       if (!isTap(event.clientX - downX, event.clientY - downY)) return;
       const id = pick(event) ?? downId;
-      const structure = structures.find((s) => s.id === id);
+      const structure = structuresRef.current.find((s) => s.id === id);
       if (structure) onSelectRef.current(structure);
     }
 
     function onPointerMove(event: PointerEvent): void {
-      if (event.buttons & 1 && !isTap(event.clientX - downX, event.clientY - downY)) {
+      if ((event.buttons & 7) !== 0 && !isTap(event.clientX - downX, event.clientY - downY)) {
         userMoved = true;
       }
+      if ((event.buttons & 7) !== 0) {
+        if (dragModeRef.current === "pan" || (event.buttons & 6) !== 0 || event.shiftKey) {
+          renderer.domElement.style.cursor = "grabbing";
+        }
+        return;
+      }
       const id = pick(event);
-      renderer.domElement.style.cursor = id ? "pointer" : "";
+      renderer.domElement.style.cursor =
+        dragModeRef.current === "pan" ? "grab" : id ? "pointer" : "";
       setHoveredId((current) => (current === id ? current : id));
+    }
+
+    function onContextMenu(event: MouseEvent): void {
+      event.preventDefault();
+    }
+
+    function onWheel(): void {
+      userMoved = true;
     }
 
     renderer.domElement.addEventListener("pointerdown", onPointerDown);
     renderer.domElement.addEventListener("pointerup", onPointerUp);
     renderer.domElement.addEventListener("pointermove", onPointerMove);
+    renderer.domElement.addEventListener("contextmenu", onContextMenu);
+    renderer.domElement.addEventListener("wheel", onWheel, { passive: true });
 
     let cancelled = false;
     const loader = new GLTFLoader();
-    // 每个任务把结构记录和网格一起带回来，省掉一次按下标配对的下标访问。
-    const jobs = structures.map(
-      (structure) =>
-        new Promise<{ structure: StructureRecord; part: THREE.Group }>((resolve, reject) => {
-          loader.load(
-            `/${structure.mesh}`,
-            (gltf) => resolve({ structure, part: gltf.scene }),
-            undefined,
-            (error: unknown) => reject(new Error(`${structure.mesh}：${String(error)}`)),
-          );
-        }),
-    );
 
-    Promise.all(jobs).then(
-      (parts) => {
-        if (cancelled) {
-          for (const { part } of parts) dispose(part);
-          return;
+    async function loadGltfGroup(url: string): Promise<THREE.Group> {
+      const gltf = await loader.loadAsync(url);
+      return gltf.scene;
+    }
+
+    function prepareMesh(
+      mesh: THREE.Mesh,
+      material: THREE.Material,
+      structureId?: string,
+      isReference = false,
+    ): void {
+      if (mesh.geometry.getAttribute("position")) {
+        mesh.geometry.computeVertexNormals();
+        ensureProceduralUVs(mesh.geometry);
+      }
+      mesh.material = material;
+      if (structureId) mesh.userData.structureId = structureId;
+      if (isReference) mesh.userData.isReference = true;
+      mesh.castShadow = !isReference;
+    }
+
+    async function boot(): Promise<void> {
+      const canUseSmooth = initialStructures.some((s) =>
+        Object.hasOwn(SMOOTH_HEART_BINDINGS, s.id),
+      );
+      let manifest: HeartManifest | null = null;
+      if (canUseSmooth) {
+        try {
+          manifest = await fetchHeartManifest();
+        } catch {
+          manifest = null;
         }
-        for (const { structure, part } of parts) {
-          // 每个结构一份材质：色块、切面高亮和 3D 部件必须是同一个颜色。
-          const material = new THREE.MeshStandardMaterial({
-            color: structure.color,
-            // 高金属度在体素台阶上会铺白色高光，把中饱和的色卡冲淡成马卡龙色。
-            roughness: 0.9,
-            metalness: 0,
-            // GLB 存的是平均法线；平直着色让每个台阶面读出清晰棱面，和体素风一致。
-            flatShading: true,
-            side: THREE.DoubleSide,
-          });
-          const meshes: THREE.Mesh[] = [];
-          part.traverse((child) => {
+      }
+      if (cancelled) return;
+
+      const laPart = manifest?.parts.find((p) => p.id === "atrium-wall-left");
+      const paPart = manifest?.parts.find((p) => p.id === "pulmonary-trunk");
+
+      // 1. 加载 1–9 号核心结构的高精度平滑网格（左心耳走平滑雕塑生成）
+      const loadedParts = await Promise.all(
+        initialStructures.map(async (structure) => {
+          const smoothFiles = manifest ? SMOOTH_HEART_BINDINGS[structure.id] : undefined;
+          if (structure.id === "lxa" && manifest && laPart && paPart) {
+            const group = new THREE.Group();
+            const auricleGeo = createSmoothAuricleGeometry(laPart.bounds, paPart.bounds);
+            group.add(new THREE.Mesh(auricleGeo));
+            return { structure, part: group };
+          }
+          if (smoothFiles && smoothFiles.length > 0) {
+            const groups = await Promise.all(smoothFiles.map((file) => loadGltfGroup(`/${file}`)));
+            const container = new THREE.Group();
+            for (const g of groups) container.add(g);
+            return { structure, part: container };
+          }
+          const fallbackGroup = await loadGltfGroup(`/${structure.mesh}`);
+          return { structure, part: fallbackGroup };
+        }),
+      );
+
+      // 2. 加载附属解剖细节（上下腔静脉残端 + 心外膜冠状动脉与冠状窦）
+      const loadedRefs = manifest
+        ? await Promise.all(
+            REFERENCE_HEART_PARTS.map(async (spec) => ({
+              spec,
+              group: await loadGltfGroup(`/${spec.file}`),
+            })),
+          )
+        : [];
+
+      if (cancelled) {
+        for (const { part } of loadedParts) dispose(part);
+        for (const { group } of loadedRefs) dispose(group);
+        myoBump.dispose();
+        return;
+      }
+
+      for (const { structure, part } of loadedParts) {
+        const isMuscular = MUSCULAR_IDS.has(structure.id);
+        const material = createLightweightBioMaterial(structure.color, myoBump, isMuscular);
+        const meshes: THREE.Mesh[] = [];
+        part.traverse((child) => {
+          if (child.type !== "Mesh") return;
+          const mesh = child as THREE.Mesh;
+          prepareMesh(mesh, material, structure.id, false);
+          meshes.push(mesh);
+        });
+
+        // 心室腔内模轻微内缩 3%，避免与外层平滑心室壁内表面共面闪烁
+        if (manifest && (structure.id === "lv" || structure.id === "rv")) {
+          const innerBox = new THREE.Box3().setFromObject(part);
+          if (!innerBox.isEmpty()) {
+            const c = innerBox.getCenter(new THREE.Vector3());
+            const inset = 0.97;
+            part.scale.setScalar(inset);
+            part.position.copy(c).multiplyScalar(1 - inset);
+          }
+        }
+
+        const ghostMaterial = new THREE.MeshBasicMaterial({
+          color: focusedColor(structure.color),
+          transparent: true,
+          opacity: 0.28,
+          depthWrite: false,
+          depthFunc: THREE.GreaterDepth,
+          side: THREE.FrontSide,
+        });
+        const ghostMeshes: THREE.Mesh[] = [];
+        for (const mesh of meshes) {
+          const ghost = new THREE.Mesh(mesh.geometry, ghostMaterial);
+          ghost.position.copy(mesh.position);
+          ghost.quaternion.copy(mesh.quaternion);
+          ghost.scale.copy(mesh.scale);
+          ghost.visible = false;
+          ghost.userData.isGhost = true;
+          ghostMeshes.push(ghost);
+          mesh.parent?.add(ghost);
+        }
+
+        structureMeshes.set(structure.id, meshes);
+        ghostMaterials.set(structure.id, ghostMaterial);
+        ghosts.set(structure.id, ghostMeshes);
+        materials.set(structure.id, [material]);
+        pivot.add(part);
+      }
+
+      // 装配上下腔静脉与心外膜冠状血管网
+      for (const { spec, group } of loadedRefs) {
+        if (spec.kind === "coronary") {
+          const isArtery = spec.id === "coronary-arteries";
+          const mat = createLightweightBioMaterial(isArtery ? "#e64848" : "#4e6ca8", null, false);
+          mat.polygonOffset = true;
+          mat.polygonOffsetFactor = -1;
+          mat.polygonOffsetUnits = -1;
+          const list: THREE.Mesh[] = [];
+          group.traverse((child) => {
             if (child.type !== "Mesh") return;
             const mesh = child as THREE.Mesh;
-            mesh.material = material;
-            mesh.userData.structureId = structure.id;
-            mesh.castShadow = true;
-            meshes.push(mesh);
+            prepareMesh(mesh, mat, undefined, true);
+            list.push(mesh);
           });
-          // 透显副本：同几何再画一遍，只保留被其他结构挡住的部分。
-          // GreaterDepth 排除可见面（等深度不算更远），单面剔除避免背面把自身可见区罩上一层色。
-          const ghostMaterial = new THREE.MeshBasicMaterial({
-            color: focusedColor(structure.color),
-            transparent: true,
-            opacity: 0.38,
-            depthWrite: false,
-            depthFunc: THREE.GreaterDepth,
-            side: THREE.FrontSide,
+          coronaryMeshes.push({
+            kind: isArtery ? "arteries" : "sinus",
+            material: mat,
+            meshes: list,
           });
-          const ghostMeshes: THREE.Mesh[] = [];
-          for (const mesh of meshes) {
-            const ghost = new THREE.Mesh(mesh.geometry, ghostMaterial);
-            ghost.position.copy(mesh.position);
-            ghost.quaternion.copy(mesh.quaternion);
-            ghost.scale.copy(mesh.scale);
-            ghost.visible = false;
-            ghost.userData.structureId = structure.id;
-            ghostMeshes.push(ghost);
-            mesh.parent?.add(ghost);
-          }
-          ghostMaterials.set(structure.id, ghostMaterial);
-          ghosts.set(structure.id, ghostMeshes);
-          materials.set(structure.id, [material]);
-          baseColors.set(structure.id, structure.color);
-          root.add(part);
+          pivot.add(group);
+        } else {
+          const mat = createLightweightBioMaterial("#6377b0", null, false);
+          group.traverse((child) => {
+            if (child.type !== "Mesh") return;
+            prepareMesh(child as THREE.Mesh, mat, spec.ownerStructureId, false);
+          });
+          venaCavaMaterials.push(mat);
+          pivot.add(group);
         }
+      }
 
-        const box = new THREE.Box3();
-        box.setFromObject(root);
-        const center = box.getCenter(new THREE.Vector3());
-        // 部件坐标是世界毫米。先把整颗心脏最长边归一到 2 个世界单位再取景。
-        const size = Math.max(box.getSize(new THREE.Vector3()).length(), 1e-6);
-        const scale = 2 / size;
-        root.scale.setScalar(scale);
-        root.position.copy(center).multiplyScalar(-scale);
+      // 装配大血管断口空心暗腔（主动脉、肺动脉干、上/下腔静脉）
+      if (manifest) {
+        for (const stump of manifest.stumps) {
+          const ownerId = STUMP_OWNER_MAP[stump.part] ?? "aorta";
+          const radius = stump.radius;
+          const thickness = Math.max(1.1, radius * 0.16);
+          const depth = Math.max(2.0, radius * 0.34);
+          const group = new THREE.Group();
+          group.position.copy(toVec3(stump.center));
+          group.quaternion.setFromUnitVectors(
+            new THREE.Vector3(0, 0, 1),
+            toVec3(stump.normal).normalize(),
+          );
 
-        box.setFromObject(root);
-        box.getCenter(center);
-        baseScale = scale;
-        baseCenter.copy(center);
-        // 每个结构记一片受光目标：追光按各自包围盒中心移动，才照得准具体心房/心室。
-        root.updateMatrixWorld(true);
-        for (const { structure, part } of parts) {
-          const partBox = new THREE.Box3().setFromObject(part);
-          if (!partBox.isEmpty()) {
-            focusTargets.set(structure.id, partBox.getCenter(new THREE.Vector3()));
-          }
-        }
-        ready = true;
-        resize();
-        // 颜色交给下面那个 effect：status 翻到 ready 会再跑一次，这里不碰 selectedId。
-        setStatus({ kind: "ready" });
-      },
-      (error: unknown) => {
-        if (!cancelled) {
-          setStatus({
-            kind: "failed",
-            reason: `部件网格加载失败：${error instanceof Error ? error.message : String(error)}`,
+          const rimMaterial = new THREE.MeshStandardMaterial({
+            color: 0x8a3a40,
+            roughness: 0.55,
+            metalness: 0,
+            side: THREE.DoubleSide,
           });
+          const sleeveMaterial = new THREE.MeshStandardMaterial({
+            color: 0x2d1218,
+            roughness: 0.86,
+            metalness: 0,
+            side: THREE.BackSide,
+          });
+          const lumenMaterial = new THREE.MeshStandardMaterial({
+            color: 0x16070b,
+            roughness: 0.92,
+            metalness: 0,
+            side: THREE.DoubleSide,
+          });
+
+          const ring = new THREE.Mesh(
+            new THREE.RingGeometry(Math.max(0.2, radius - thickness), radius + 0.15, 40, 1),
+            rimMaterial,
+          );
+          ring.userData.isReference = true;
+          group.add(ring);
+
+          const inner = new THREE.Mesh(
+            new THREE.CylinderGeometry(
+              Math.max(0.2, radius - thickness),
+              Math.max(0.2, radius - thickness),
+              depth,
+              32,
+              1,
+              true,
+            ),
+            sleeveMaterial,
+          );
+          inner.rotation.x = Math.PI / 2;
+          inner.position.z = -depth / 2;
+          inner.userData.isReference = true;
+          group.add(inner);
+
+          const cap = new THREE.Mesh(
+            new THREE.CircleGeometry(Math.max(0.2, radius - thickness), 40),
+            lumenMaterial,
+          );
+          cap.position.z = -depth + 0.12;
+          cap.userData.isReference = true;
+          group.add(cap);
+
+          stumpGroups.push({
+            ownerId,
+            rimMaterial,
+            innerMaterials: [sleeveMaterial, lumenMaterial],
+            group,
+          });
+          pivot.add(group);
         }
-      },
-    );
+      }
+
+      baseScale = normalizeHeartRig(root, pivot);
+
+      for (const { structure, part } of loadedParts) {
+        const partBox = new THREE.Box3().setFromObject(part);
+        if (!partBox.isEmpty()) {
+          focusTargets.set(structure.id, partBox.getCenter(new THREE.Vector3()));
+        }
+      }
+
+      ready = true;
+      resize();
+      setStatus({ kind: "ready" });
+    }
+
+    void boot().catch((error: unknown) => {
+      if (!cancelled) {
+        setStatus({
+          kind: "failed",
+          reason: `部件网格加载失败：${error instanceof Error ? error.message : String(error)}`,
+        });
+      }
+    });
 
     return () => {
       cancelled = true;
@@ -558,21 +1057,72 @@ export function HeartModel({
       renderer.domElement.removeEventListener("pointerdown", onPointerDown);
       renderer.domElement.removeEventListener("pointerup", onPointerUp);
       renderer.domElement.removeEventListener("pointermove", onPointerMove);
+      renderer.domElement.removeEventListener("contextmenu", onContextMenu);
+      renderer.domElement.removeEventListener("wheel", onWheel);
       controls.dispose();
+      myoBump.dispose();
       dispose(scene);
+      renderer.forceContextLoss();
       renderer.dispose();
       host.replaceChildren();
     };
-    // selectedId 只影响材质颜色，走下面那个 effect；把它放进依赖会让每次选中都重载 9 个 GLB。
-  }, [structures, supported]);
+  }, [structureKey, supported]);
+
+  const activeHoverId = hoveredId ?? externalHoveredId;
 
   useEffect(() => {
-    apiRef.current?.applySelection(selectedId);
+    apiRef.current?.syncAppearance({
+      selectedId,
+      hoveredId: activeHoverId,
+      xrayOverview,
+      colorById,
+      theme: colorTheme,
+    });
     apiRef.current?.setPulse(pulseEnabled);
     apiRef.current?.setSpotlight(spotEnabled);
-  }, [selectedId, pulseEnabled, spotEnabled, status]);
+    apiRef.current?.setDragMode(dragMode);
+  }, [
+    selectedId,
+    activeHoverId,
+    xrayOverview,
+    colorById,
+    colorTheme,
+    pulseEnabled,
+    spotEnabled,
+    dragMode,
+    status,
+  ]);
 
-  // 只在用户从索引（含编号搜索）点选时转向；3D 里点部件保持当前机位。
+  // 「总览 ↔ 详情」或「退出 CT / 助手抽屉」引起可见安全区变化时，强制重算居中与视距，并监听浮层高度变化。
+  const hasDetail = selectedId !== null;
+  useEffect(() => {
+    if (status.kind !== "ready" || overlayActive) return;
+    overlayActiveRef.current = false;
+    apiRef.current?.refit(true);
+    const rafId = requestAnimationFrame(() => apiRef.current?.refit(true));
+    const t1 = window.setTimeout(() => apiRef.current?.refit(true), 80);
+    const t2 = window.setTimeout(() => apiRef.current?.refit(true), 260);
+
+    const shell = hostRef.current?.closest(".scene-shell");
+    let hudObserver: ResizeObserver | null = null;
+    if (shell && typeof ResizeObserver !== "undefined") {
+      hudObserver = new ResizeObserver(() => {
+        if (!overlayActiveRef.current) apiRef.current?.refit(false);
+      });
+      const dock = shell.querySelector(".scene-dock");
+      const detail = shell.querySelector(".detail-panel");
+      if (dock) hudObserver.observe(dock);
+      if (detail) hudObserver.observe(detail);
+    }
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      hudObserver?.disconnect();
+    };
+  }, [hasDetail, layoutKey, overlayActive, status]);
+
   useEffect(() => {
     if (status.kind !== "ready" || !turn) return;
     apiRef.current?.turnTo(turn.id);
@@ -580,7 +1130,6 @@ export function HeartModel({
 
   const hovered = structures.find((s) => s.id === hoveredId) ?? null;
   const selected = structures.find((s) => s.id === selectedId) ?? null;
-  // WebGL 不可用或部件加载失败时，用体积最大的结构做一张冠状位静态图兜底，避免留一块空黑区。
   const hero = useMemo(
     () =>
       structures.reduce<StructureRecord | null>(
@@ -595,7 +1144,8 @@ export function HeartModel({
     <section className="heart-viewer" aria-labelledby="heart-heading">
       <h2 id="heart-heading">心脏整体形态</h2>
       <p className="heart-help">
-        拖拽旋转，滚轮缩放；把鼠标放到部件上显示名称，单击部件即选中该结构。从左侧索引点选结构时，
+        左键拖拽旋转，右键或按住 Shift
+        拖拽平移（也可点工具栏平移键切左键平移），滚轮缩放；把鼠标放到部件上显示名称，单击部件即选中该结构。从左侧索引点选结构时，
         整颗心脏会转到该部件正对相机并在该处打光。心脏以约 72
         次/分的节律轻微搏动，可随时暂停或恢复。{structures.length}{" "}
         个部件来自同一份标注体素，颜色与三视图高亮一致。
@@ -611,21 +1161,43 @@ export function HeartModel({
         <>
           <div ref={hostRef} className="heart-host" hidden={status.kind === "failed"} />
           <p role="status" className="heart-status">
-            {status.kind === "loading" && `正在合成整颗心脏：载入 ${structures.length} 个部件…`}
+            {status.kind === "loading" && `正在合成高精度平滑心脏：载入解剖部件…`}
             {status.kind === "ready" && hovered && `悬停：${hovered.name}（${hovered.en_name}）`}
             {status.kind === "ready" &&
               !hovered &&
               selected &&
-              `已高亮 ${selected.name}，其余部件压暗显示。`}
+              `已高亮 ${selected.name}，其余部件 X 光半透明退让。`}
             {status.kind === "ready" &&
               !hovered &&
               !selected &&
-              !hintDismissed &&
-              "单击心脏部件查看说明；拖拽旋转，滚轮缩放。"}
+              xrayOverview &&
+              "已开启心腔透视：可直接观察并点选内部左心室（厚壁）与右心室。"}
+            {status.kind === "ready" &&
+              !hovered &&
+              !selected &&
+              !xrayOverview &&
+              (dragMode === "pan"
+                ? "当前为左键平移模式（右键旋转）；滚轮缩放，点右侧手形键切回旋转，单击部件看说明。"
+                : hintDismissed
+                  ? "左键旋转 · 右键/Shift 平移 · 滚轮缩放 · 单击部件看说明"
+                  : "左键旋转 · 右键/Shift 平移 · 滚轮缩放 · 点右侧手形键也可切左键平移")}
             {status.kind === "failed" && status.reason}
           </p>
           {status.kind !== "failed" && (
             <div className="heart-buttons" role="toolbar" aria-label="3D 视图控制">
+              <button
+                type="button"
+                aria-pressed={dragMode === "pan"}
+                aria-label={dragMode === "pan" ? "切换为左键旋转" : "切换为左键平移"}
+                title={
+                  dragMode === "pan"
+                    ? "当前：左键平移（点击切回左键旋转）"
+                    : "左键平移模式（平时也可按右键或 Shift+左键平移）"
+                }
+                onClick={() => setDragMode((m) => (m === "pan" ? "rotate" : "pan"))}
+              >
+                <ToolIcon d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3" />
+              </button>
               <button
                 type="button"
                 aria-label="放大"
@@ -659,6 +1231,30 @@ export function HeartModel({
               >
                 <ToolIcon d={pulseEnabled ? "M9 5v14M15 5v14" : "M8 5l11 7-11 7z"} />
               </button>
+              <button
+                type="button"
+                aria-pressed={xrayOverview}
+                aria-label={xrayOverview ? "关闭心腔透视" : "透视内部心腔"}
+                title={xrayOverview ? "关闭心腔透视" : "透视内部心腔（看左右心室）"}
+                onClick={() => setXrayOverview((on) => !on)}
+              >
+                <ToolIcon d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6-10-6-10-6zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6z" />
+              </button>
+              {onToggleTheme && (
+                <button
+                  type="button"
+                  aria-pressed={colorTheme === "medical"}
+                  aria-label={colorTheme === "medical" ? "切换为教学分区色" : "切换为医学写实色"}
+                  title={
+                    colorTheme === "medical"
+                      ? "当前：医学写实色（点击切分区色）"
+                      : "当前：教学分区色（点击切写实色）"
+                  }
+                  onClick={onToggleTheme}
+                >
+                  <ToolIcon d="M12 3a9 9 0 1 0 9 9c0-1.5-1.2-2.5-2.6-2.5h-1.8a2 2 0 0 1-2-2V6a3 3 0 0 0-2.6-3z" />
+                </button>
+              )}
               <button
                 type="button"
                 aria-pressed={spotEnabled}
@@ -700,7 +1296,6 @@ export function HeartModel({
   );
 }
 
-/** 浮尘：灯位到心脏的一带均匀撒一把静态微粒。 */
 function makeDust(apex: THREE.Vector3, target: THREE.Vector3, angle: number): THREE.Points {
   const count = 54;
   const dir = new THREE.Vector3().subVectors(target, apex);
@@ -739,7 +1334,6 @@ function makeDust(apex: THREE.Vector3, target: THREE.Vector3, angle: number): TH
   );
 }
 
-/** 浮尘用的小圆点：径向渐变贴图，避免默认方块像素点像坏点。 */
 function softDot(): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = 32;
@@ -771,18 +1365,18 @@ function ToolIcon({ d }: { d: string }) {
   );
 }
 
-/** GLB 与场景对象都要显式释放：来回切结构不释放会一路累积 GPU 资源。 */
 function dispose(root: THREE.Object3D): void {
   root.traverse((child) => {
-    // 光锥和浮尘分别是 Mesh 与 Points，都要连同贴图一起释放。
     if (child.type !== "Mesh" && child.type !== "Points") return;
     const mesh = child as THREE.Mesh;
     mesh.geometry.dispose();
     const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
     for (const material of materials) {
-      const basic = material as THREE.MeshBasicMaterial;
-      basic.alphaMap?.dispose();
-      basic.map?.dispose();
+      const phys = material as THREE.MeshPhysicalMaterial;
+      phys.alphaMap?.dispose();
+      phys.map?.dispose();
+      phys.bumpMap?.dispose();
+      phys.roughnessMap?.dispose();
       material.dispose();
     }
   });

@@ -4,6 +4,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { CSS2DObject, CSS2DRenderer } from "three/examples/jsm/renderers/CSS2DRenderer.js";
+import { ensureProceduralUVs, makeMyocardiumBumpTexture } from "../data/bioSurface";
 import {
   atrialContraction,
   avOpenness,
@@ -22,6 +23,7 @@ import {
   type SceneFocus,
   type Vec3,
 } from "../data/heartScene";
+import { hasWebGL } from "../data/webgl";
 
 interface Props {
   playing: boolean;
@@ -32,6 +34,9 @@ interface Props {
   seekToken: number;
   restartToken: number;
   onPhaseChange: (phase: ChamberPhaseId) => void;
+  highlightParts?: readonly string[];
+  regurgitation?: boolean;
+  onWebGLFailed?: () => void;
 }
 
 interface SceneApi {
@@ -41,6 +46,8 @@ interface SceneApi {
   setFocus: (focus: SceneFocus) => void;
   seek: (ms: number) => void;
   replay: () => void;
+  setHighlightParts: (parts: readonly string[]) => void;
+  setRegurgitation: (enabled: boolean) => void;
 }
 
 type Status = { kind: "loading" } | { kind: "ready" } | { kind: "failed"; reason: string };
@@ -109,15 +116,6 @@ function clamp01(value: number): number {
 function smooth01(value: number): number {
   const x = clamp01(value);
   return x * x * (3 - 2 * x);
-}
-
-function hasWebGL(): boolean {
-  try {
-    const canvas = document.createElement("canvas");
-    return Boolean(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
-  } catch {
-    return false;
-  }
 }
 
 function toVector(value: Vec3): THREE.Vector3 {
@@ -214,10 +212,14 @@ export default function HeartScene({
   seekToken,
   restartToken,
   onPhaseChange,
+  highlightParts = [],
+  regurgitation = false,
+  onWebGLFailed,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const apiRef = useRef<SceneApi | null>(null);
   const onPhaseRef = useRef(onPhaseChange);
+  const onWebGLFailedRef = useRef(onWebGLFailed);
   const supported = useMemo(() => hasWebGL(), []);
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [loaded, setLoaded] = useState(0);
@@ -225,7 +227,8 @@ export default function HeartScene({
 
   useEffect(() => {
     onPhaseRef.current = onPhaseChange;
-  }, [onPhaseChange]);
+    onWebGLFailedRef.current = onWebGLFailed;
+  }, [onPhaseChange, onWebGLFailed]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -240,6 +243,8 @@ export default function HeartScene({
     let openTarget = 0;
     let openCurrent = 0;
     let focusNow: SceneFocus = "overview";
+    let regurgNow = false;
+    let highlightSet = new Set<string>();
     let cutClosed = 0;
     let cutOpen = 0;
     let clipPlane: THREE.Plane | null = null;
@@ -254,13 +259,35 @@ export default function HeartScene({
     const flowLoops: FlowLoop[] = [];
     const labels: LabelEntry[] = [];
     const vesselMaterials = new Map<string, THREE.MeshPhysicalMaterial>();
+    const partHighlightMaterials = new Map<
+      string,
+      THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial
+    >();
+    let regurgPoints: THREE.Points | null = null;
+    let regurgCurve: THREE.CatmullRomCurve3 | null = null;
+    let regurgTravel: Float32Array | null = null;
+    let regurgPos: Float32Array | null = null;
     const resources = new Set<{ dispose: () => void }>();
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: true,
-      powerPreference: "high-performance",
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: "high-performance",
+      });
+    } catch (error: unknown) {
+      const reason = `3D 渲染上下文初始化失败：${error instanceof Error ? error.message : String(error)}`;
+      queueMicrotask(() => {
+        if (!cancelled) {
+          setStatus({ kind: "failed", reason });
+          onWebGLFailedRef.current?.();
+        }
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -281,16 +308,22 @@ export default function HeartScene({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.enablePan = false;
+    controls.enablePan = true;
+    controls.screenSpacePanning = true;
+    controls.panSpeed = 0.9;
     controls.rotateSpeed = 0.78;
     controls.zoomSpeed = 0.9;
     controls.minDistance = 1.2;
     controls.maxDistance = 12;
     controls.minPolarAngle = 0.18;
     controls.maxPolarAngle = Math.PI - 0.18;
+    let userDragged = false;
     controls.addEventListener("start", () => {
       camGoal = null;
+      userDragged = true;
     });
+    const onContextMenu = (event: MouseEvent): void => event.preventDefault();
+    renderer.domElement.addEventListener("contextmenu", onContextMenu);
 
     scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x2a1016, 0.6));
     const key = new THREE.DirectionalLight(0xffe7d8, 2.6);
@@ -303,13 +336,17 @@ export default function HeartScene({
     rim.position.set(2.6, 4.8, 2.6);
     scene.add(rim);
 
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    const room = new RoomEnvironment();
-    const envTarget = pmrem.fromScene(room, 0.04);
-    scene.environment = envTarget.texture;
-    resources.add(envTarget);
-    room.dispose();
-    pmrem.dispose();
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const room = new RoomEnvironment();
+      const envTarget = pmrem.fromScene(room, 0.04);
+      scene.environment = envTarget.texture;
+      resources.add(envTarget);
+      room.dispose();
+      pmrem.dispose();
+    } catch {
+      // 环境反射贴图构建失败时回退至三点方向光，不阻断 3D 心脏显示
+    }
 
     function track<T extends { dispose: () => void }>(resource: T): T {
       resources.add(resource);
@@ -325,40 +362,47 @@ export default function HeartScene({
       labelRenderer.setSize(width, height);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
+      if (ready && !userDragged) {
+        const pose = poseFor(focusNow);
+        camera.position.copy(pose.position);
+        controls.target.copy(pose.target);
+        controls.update();
+      }
     }
     applySize();
     const resizeObserver = new ResizeObserver(applySize);
     resizeObserver.observe(host);
 
     function poseFor(next: SceneFocus): CameraPose {
-      const portrait = camera.aspect < 1.15;
-      const overviewZoom = portrait ? Math.min(1.25, 1.15 / camera.aspect) : 1;
-      const focusZoom = portrait ? Math.min(1.6, 1.45 / camera.aspect) : 1;
+      // 窄视口按宽高比自动拉远相机，保证左右肺网、顶部动脉弓与底部全身组织完整收进安全区（占画面约 65%）。
+      const aspectFit =
+        camera.aspect < 1.28 ? Math.min(1.42, 1.28 / Math.max(camera.aspect, 0.55)) : 1;
       if (next === "left") {
-        const target = new THREE.Vector3(0.24, -0.02, 0.06);
+        const target = new THREE.Vector3(0.22, -0.02, -0.04);
         return {
           target,
           position: target
             .clone()
-            .add(new THREE.Vector3(1.18 * focusZoom, -4.45 * focusZoom, 0.68 * focusZoom)),
+            .add(new THREE.Vector3(1.38 * aspectFit, -6.35 * aspectFit, 0.88 * aspectFit)),
         };
       }
       if (next === "right") {
-        const target = new THREE.Vector3(-0.34, -0.08, 0.06);
+        const target = new THREE.Vector3(-0.3, -0.06, -0.04);
         return {
           target,
           position: target
             .clone()
-            .add(new THREE.Vector3(-1.18 * focusZoom, -4.45 * focusZoom, 0.68 * focusZoom)),
+            .add(new THREE.Vector3(-1.38 * aspectFit, -6.35 * aspectFit, 0.88 * aspectFit)),
         };
       }
       return {
-        target: new THREE.Vector3(0.02, 0.02, 0.1),
-        position: new THREE.Vector3(0.45 * overviewZoom, -6.7 * overviewZoom, 1.75 * overviewZoom),
+        target: new THREE.Vector3(0.02, 0.0, -0.06),
+        position: new THREE.Vector3(0.48 * aspectFit, -8.25 * aspectFit, 1.82 * aspectFit),
       };
     }
 
     function applyFocus(next: SceneFocus, instant: boolean): void {
+      userDragged = false;
       const pose = poseFor(next);
       if (instant) {
         camera.position.copy(pose.position);
@@ -435,6 +479,28 @@ export default function HeartScene({
       }
     }
 
+    function applyPartHighlights(): void {
+      for (const [partId, material] of partHighlightMaterials) {
+        if (highlightSet.has(partId)) {
+          material.emissive.setHex(0x38bdf8);
+          material.emissiveIntensity = 0.55;
+        } else {
+          material.emissive.setHex(0x000000);
+          material.emissiveIntensity = 0;
+        }
+      }
+    }
+
+    function setHighlightParts(parts: readonly string[]): void {
+      highlightSet = new Set(parts);
+      if (ready) applyPartHighlights();
+    }
+
+    function setRegurgitation(enabled: boolean): void {
+      regurgNow = enabled;
+      if (regurgPoints) regurgPoints.visible = enabled;
+    }
+
     apiRef.current = {
       setPlaying,
       setSpeed,
@@ -442,6 +508,8 @@ export default function HeartScene({
       setFocus,
       seek,
       replay,
+      setHighlightParts,
+      setRegurgitation,
     };
 
     function addLabel(
@@ -622,16 +690,19 @@ export default function HeartScene({
       clipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -cutClosed);
       const clip = [clipPlane];
 
+      const myoBump = track(makeMyocardiumBumpTexture());
       const muscleMaterial = track(
         new THREE.MeshPhysicalMaterial({
-          color: 0xc47474,
-          roughness: 0.4,
-          metalness: 0,
-          clearcoat: 0.5,
-          clearcoatRoughness: 0.32,
-          sheen: 0.3,
-          sheenColor: new THREE.Color(0xe3aaa4),
-          sheenRoughness: 0.6,
+          color: 0xbf636b,
+          roughness: 0.38,
+          metalness: 0.02,
+          clearcoat: 0.45,
+          clearcoatRoughness: 0.28,
+          sheen: 0.34,
+          sheenColor: new THREE.Color(0xe6a6ac),
+          sheenRoughness: 0.55,
+          bumpMap: myoBump,
+          bumpScale: 0.009,
           side: THREE.FrontSide,
           clippingPlanes: clip,
           envMapIntensity: 0.5,
@@ -710,13 +781,13 @@ export default function HeartScene({
       for (const part of manifest.parts) {
         const geometry = geometries.get(part.id);
         if (!geometry) continue;
-        let material: THREE.Material;
+        let material: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
         if (part.id === "ventricle-wall") {
           material = muscleMaterial;
         } else if (part.id.startsWith("atrium-wall")) {
           material = atriumMaterial;
         } else if (part.id === "lv" || part.id === "rv" || part.id === "la" || part.id === "ra") {
-          material = cavityMaterial;
+          material = track(cavityMaterial.clone());
         } else if (part.id.startsWith("papillary")) {
           material = muscleMaterial;
         } else if (part.group === "coronary") {
@@ -736,10 +807,12 @@ export default function HeartScene({
           const vessel = track(
             new THREE.MeshPhysicalMaterial({
               color: new THREE.Color(part.color),
-              roughness: 0.42,
-              metalness: 0,
-              clearcoat: 0.28,
-              clearcoatRoughness: 0.35,
+              roughness: 0.38,
+              metalness: 0.02,
+              clearcoat: 0.32,
+              clearcoatRoughness: 0.28,
+              sheen: 0.3,
+              sheenColor: new THREE.Color(part.color).offsetHSL(0, 0.05, 0.2),
               side: THREE.FrontSide,
               envMapIntensity: 0.4,
               clippingPlanes: clip,
@@ -753,6 +826,15 @@ export default function HeartScene({
           }
           vesselMaterials.set(part.id, vessel);
           material = vessel;
+        }
+        if (
+          part.id === "lv" ||
+          part.id === "rv" ||
+          part.id === "la" ||
+          part.id === "ra" ||
+          part.group === "vessel"
+        ) {
+          partHighlightMaterials.set(part.id, material);
         }
         const mesh = new THREE.Mesh(geometry, material);
         mesh.userData.partId = part.id;
@@ -996,6 +1078,45 @@ export default function HeartScene({
       }
 
       const glow = track(makeGlowTexture());
+      // 二尖瓣关闭不全实验：构建从左心室经未关严的二尖瓣逆流回左心房的粒子束。
+      const regurgCount = 42;
+      regurgCurve = new THREE.CatmullRomCurve3(
+        [
+          lv.clone(),
+          lv.clone().lerp(mitral, 0.55),
+          mitral.clone(),
+          mitral.clone().lerp(la, 0.6),
+          la.clone(),
+        ],
+        false,
+        "centripetal",
+        0.5,
+      );
+      regurgTravel = new Float32Array(regurgCount);
+      regurgPos = new Float32Array(regurgCount * 3);
+      for (let i = 0; i < regurgCount; i += 1) {
+        regurgTravel[i] = i / regurgCount;
+      }
+      const regurgGeo = track(new THREE.BufferGeometry());
+      regurgGeo.setAttribute("position", new THREE.BufferAttribute(regurgPos, 3));
+      const regurgMat = track(
+        new THREE.PointsMaterial({
+          color: 0xffd166,
+          size: 0.085,
+          map: glow,
+          transparent: true,
+          opacity: 0.92,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          sizeAttenuation: true,
+        }),
+      );
+      regurgPoints = new THREE.Points(regurgGeo, regurgMat);
+      regurgPoints.renderOrder = 4;
+      regurgPoints.frustumCulled = false;
+      regurgPoints.visible = regurgNow;
+      scene.add(regurgPoints);
+
       const coreMaterial = track(
         new THREE.PointsMaterial({
           color: 0xffffff,
@@ -1059,10 +1180,10 @@ export default function HeartScene({
       }
 
       const chamberOffsets: Record<"la" | "lv" | "ra" | "rv", THREE.Vector3> = {
-        la: new THREE.Vector3(0.36, -0.15, 0.27),
-        lv: new THREE.Vector3(0.38, -0.15, 0.02),
-        ra: new THREE.Vector3(-0.36, -0.15, 0.27),
-        rv: new THREE.Vector3(-0.38, -0.15, 0.02),
+        la: new THREE.Vector3(0.34, -0.15, 0.36),
+        lv: new THREE.Vector3(0.38, -0.15, -0.02),
+        ra: new THREE.Vector3(-0.34, -0.15, 0.36),
+        rv: new THREE.Vector3(-0.38, -0.15, -0.02),
       };
       addLabel("左心房", "chamber", la.clone().add(chamberOffsets.la), "left", 0.44);
       addLabel("左心室", "chamber", lv.clone().add(chamberOffsets.lv), "left", 0.44);
@@ -1070,10 +1191,10 @@ export default function HeartScene({
       addLabel("右心室", "chamber", rv.clone().add(chamberOffsets.rv), "right", 0.44);
 
       const valveOffsets: Record<string, THREE.Vector3> = {
-        mitral: new THREE.Vector3(0.54, -0.08, 0.34),
-        aortic: new THREE.Vector3(0.76, -0.08, 0.5),
-        tricuspid: new THREE.Vector3(-0.54, -0.08, 0.32),
-        pulmonary: new THREE.Vector3(-0.62, -0.08, 0.5),
+        mitral: new THREE.Vector3(0.58, -0.08, 0.14),
+        aortic: new THREE.Vector3(0.76, -0.08, 0.52),
+        tricuspid: new THREE.Vector3(-0.58, -0.08, 0.12),
+        pulmonary: new THREE.Vector3(-0.62, -0.08, 0.52),
       };
       for (const valve of manifest.valves) {
         const offset = valveOffsets[valve.id] ?? new THREE.Vector3(0.4, -0.08, 0.3);
@@ -1129,6 +1250,7 @@ export default function HeartScene({
       openCurrent = openTarget;
       applyClip();
       applyGhost(focusNow);
+      applyPartHighlights();
       applyFocus(focusNow, true);
       updateLabels();
       renderer.render(scene, camera);
@@ -1152,8 +1274,32 @@ export default function HeartScene({
         const av = avOpenness(phase);
         const semi = semilunarOpenness(phase);
         for (const rig of valveRigs) {
-          const openness = rig.kind === "av" ? av : semi;
+          const baseOpen = rig.kind === "av" ? av : semi;
+          const openness =
+            regurgNow && rig.kind === "av" && rig.side === "left"
+              ? Math.max(baseOpen, 0.36)
+              : baseOpen;
           for (const hinge of rig.hinges) hinge.rotation.y = openness * rig.maxAngle;
+        }
+        if (regurgPoints && regurgCurve && regurgTravel && regurgPos) {
+          const regurgActive = regurgNow && (info.id === "closing" || info.id === "eject");
+          regurgPoints.visible = regurgActive;
+          if (regurgActive) {
+            const p = new THREE.Vector3();
+            for (let i = 0; i < regurgTravel.length; i += 1) {
+              let u = regurgTravel[i] ?? 0;
+              if (playingNow && dtMs > 0) {
+                u = (u + dt * 0.85 * speedNow) % 1;
+                regurgTravel[i] = u;
+              }
+              regurgCurve.getPointAt(u, p);
+              regurgPos[i * 3] = p.x;
+              regurgPos[i * 3 + 1] = p.y;
+              regurgPos[i * 3 + 2] = p.z;
+            }
+            const posAttr = regurgPoints.geometry.getAttribute("position") as THREE.BufferAttribute;
+            posAttr.needsUpdate = true;
+          }
         }
         if (atriaGroup) {
           const factor = 1 - 0.09 * atrialContraction(phase);
@@ -1241,7 +1387,13 @@ export default function HeartScene({
           gltf.scene.traverse((child) => {
             if (child.type !== "Mesh") return;
             const mesh = child as THREE.Mesh;
-            geometry ??= mesh.geometry;
+            if (!geometry) {
+              geometry = mesh.geometry;
+              if (mesh.geometry.getAttribute("position")) {
+                mesh.geometry.computeVertexNormals();
+                ensureProceduralUVs(mesh.geometry);
+              }
+            }
             const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
             for (const material of materials) material.dispose();
           });
@@ -1273,11 +1425,13 @@ export default function HeartScene({
       disposed = true;
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
+      renderer.domElement.removeEventListener("contextmenu", onContextMenu);
       controls.dispose();
       scene.environment = null;
       for (const resource of resources) resource.dispose();
       resources.clear();
       disposeGeometries(geometries);
+      renderer.forceContextLoss();
       renderer.dispose();
       host.replaceChildren();
       apiRef.current = null;
@@ -1308,6 +1462,14 @@ export default function HeartScene({
   useEffect(() => {
     apiRef.current?.replay();
   }, [restartToken]);
+
+  useEffect(() => {
+    apiRef.current?.setHighlightParts(highlightParts);
+  }, [highlightParts]);
+
+  useEffect(() => {
+    apiRef.current?.setRegurgitation(regurgitation);
+  }, [regurgitation]);
 
   if (!supported) {
     return (

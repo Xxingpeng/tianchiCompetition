@@ -82,6 +82,6 @@ export function describeFocus(detail: FocusDetail): string {
   return [
     `用户在页面上查看：${detail.title}（${detail.en}，属 ${detail.parent}）。`,
     `页面说明：${detail.description}`,
-    `三视图取层索引（0 起）：轴位 ${detail.slices.axial}、冠状位 ${detail.slices.coronal}、矢状位 ${detail.slices.sagittal}；该层是该结构体素最密的一层，高亮即为它。`,
+    `三视图取层索引（0 起）：轴位 ${detail.slices.axial}、冠状位 ${detail.slices.coronal}、矢状位 ${detail.slices.sagittal}；界面统一按 1 起显示为：轴位第 ${detail.slices.axial + 1} 层、冠状位第 ${detail.slices.coronal + 1} 层、矢状位第 ${detail.slices.sagittal + 1} 层；该层是该结构体素最密的一层，高亮即为它。`,
   ].join("\n");
 }
