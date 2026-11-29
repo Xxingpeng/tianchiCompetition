@@ -108,12 +108,13 @@ const BODY_POINT = new THREE.Vector3(0.42, 0.2, -1.5);
 const LUNG_LEFT = new THREE.Vector3(1.26, 0.38, 0.12);
 const LUNG_RIGHT = new THREE.Vector3(-1.26, 0.38, 0.12);
 // 剖开后露出的血容量实体：左心鲜红、右心蓝紫，湿润高光。
-// 血块不随剖切面裁切——切口处看到的是填满心腔的整块血液，而不是空腔。
+// 血块不随剖切面裁切，但要整块退到切口以下——切口边缘露出心壁断面和室间隔，
+// 血液像盛在碗底，而不是一团鼓出切口的实心球。
 const BLOOD_CAST: Record<"la" | "lv" | "ra" | "rv", { color: number; emissive: number }> = {
-  la: { color: 0xe2343e, emissive: 0x560710 },
-  lv: { color: 0xd62a35, emissive: 0x4e060c },
-  ra: { color: 0x5f63b4, emissive: 0x101244 },
-  rv: { color: 0x565aa8, emissive: 0x0e103e },
+  la: { color: 0xda2c37, emissive: 0x4c060c },
+  lv: { color: 0xcd2631, emissive: 0x430509 },
+  ra: { color: 0x4e52a6, emissive: 0x0d0f3c },
+  rv: { color: 0x464b9c, emissive: 0x0b0d36 },
 };
 
 function clamp01(value: number): number {
@@ -221,7 +222,7 @@ function roughenBloodGeometry(geometry: THREE.BufferGeometry): void {
       Math.sin(vertex.x * 22 + vertex.y * 13) * Math.sin(vertex.y * 29 - vertex.z * 19) +
       0.55 * Math.sin(vertex.x * 47 + vertex.z * 33 + 1.7) +
       0.3 * Math.sin(vertex.x * 71 - vertex.y * 59 + vertex.z * 43);
-    const offset = 0.011 * wave;
+    const offset = 0.006 * wave;
     position.setXYZ(
       index,
       vertex.x + direction.x * offset,
@@ -815,14 +816,14 @@ export default function HeartScene({
             new THREE.MeshPhysicalMaterial({
               color: tint.color,
               emissive: tint.emissive,
-              emissiveIntensity: 0.36,
-              roughness: 0.42,
+              emissiveIntensity: 0.32,
+              roughness: 0.5,
               metalness: 0,
-              clearcoat: 0.3,
-              clearcoatRoughness: 0.32,
-              sheen: 0.16,
-              sheenColor: new THREE.Color(tint.color).offsetHSL(0, 0.06, 0.16),
-              envMapIntensity: 0.65,
+              clearcoat: 0.18,
+              clearcoatRoughness: 0.4,
+              sheen: 0.1,
+              sheenColor: new THREE.Color(tint.color).offsetHSL(0, 0.06, 0.12),
+              envMapIntensity: 0.5,
               side: THREE.DoubleSide,
               polygonOffset: true,
               polygonOffsetFactor: -1,
@@ -886,9 +887,16 @@ export default function HeartScene({
             .applyMatrix4(norm)
             .add(toVector(part.bounds[1]).applyMatrix4(norm))
             .multiplyScalar(0.5);
-          const inset = 0.87;
+          const inset = 0.84;
           mesh.scale.setScalar(inset);
           mesh.position.copy(cavityCenter).multiplyScalar(1 - inset);
+          // 剖切面沿 -y 方向掀开前壁：把血块整块后移，前缘停在切口下方一点点，
+          // 让切口边缘（心壁断面、室间隔）留在血面上方可见。
+          geometry.computeBoundingBox();
+          if (geometry.boundingBox) {
+            const front = inset * geometry.boundingBox.min.y + (1 - inset) * cavityCenter.y;
+            mesh.position.y += Math.max(0, cutOpen + 0.06 - front);
+          }
           bloodMeshes.push(mesh);
         }
         const targetGroup =
