@@ -143,8 +143,9 @@ function Browser({ catalog }: { catalog: Catalog }) {
   const [assistantWidth, setAssistantWidth] = useState<number | null>(null);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const [dockQuery, setDockQuery] = useState("");
-  const [dockCollapsed, setDockCollapsed] = useState(false);
-  const dockTimerRef = useRef<number | null>(null);
+  const [megaOpen, setMegaOpen] = useState(false);
+  const megaRef = useRef<HTMLDivElement>(null);
+  const megaTriggerRef = useRef<HTMLButtonElement>(null);
   const [turn, setTurn] = useState<{ id: string; token: number } | null>(null);
   const turnTokenRef = useRef(0);
   const composingRef = useRef(false);
@@ -155,26 +156,41 @@ function Browser({ catalog }: { catalog: Catalog }) {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // 进入时先亮出结构索引，约两秒后自动收进左缘，只留一条呼吸提示。
+  // 巨型导航：点空白处收起；Esc 优先收菜单，不连带退出结构详情。
   useEffect(() => {
-    dockTimerRef.current = window.setTimeout(() => setDockCollapsed(true), 2000);
-    return () => {
-      if (dockTimerRef.current !== null) window.clearTimeout(dockTimerRef.current);
-    };
-  }, []);
-
-  function expandDock(): void {
-    if (dockTimerRef.current !== null) {
-      window.clearTimeout(dockTimerRef.current);
-      dockTimerRef.current = null;
+    if (!megaOpen) return;
+    function onPointerDown(event: PointerEvent): void {
+      if (megaRef.current && !megaRef.current.contains(event.target as Node)) {
+        setMegaOpen(false);
+      }
     }
-    setDockCollapsed(false);
-  }
+    function onKey(event: KeyboardEvent): void {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setMegaOpen(false);
+      megaTriggerRef.current?.focus();
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [megaOpen]);
 
-  function scheduleDockCollapse(delay = 900): void {
-    if (dockTimerRef.current !== null) window.clearTimeout(dockTimerRef.current);
-    dockTimerRef.current = window.setTimeout(() => setDockCollapsed(true), delay);
-  }
+  const megaMatches = useMemo(() => {
+    const needle = dockQuery.trim().toLowerCase();
+    if (!needle) return structures;
+    if (/^\d$/.test(needle)) {
+      return structures.filter((structure) => structure.label === Number(needle));
+    }
+    return structures.filter(
+      (structure) =>
+        structure.name.toLowerCase().includes(needle) ||
+        structure.en_name.toLowerCase().includes(needle),
+    );
+  }, [structures, dockQuery]);
 
   // 小心与信息卡并排：宽屏时把信息卡让到小心左侧；放不下时收回信息卡，避免互相遮挡。
   // 除小心自身宽度外，还要留出信息卡（24rem）和一块可看的心脏（约 30rem）。
@@ -371,72 +387,106 @@ function Browser({ catalog }: { catalog: Catalog }) {
         )}
       </section>
 
-      <aside
-        className={`scene-dock placard${dockCollapsed ? " is-collapsed" : ""}`}
-        aria-labelledby="placard-heading"
-        onPointerEnter={expandDock}
-        onPointerLeave={() => scheduleDockCollapse(900)}
-        onFocusCapture={expandDock}
-        onBlurCapture={() => scheduleDockCollapse(1200)}
+      <div
+        ref={megaRef}
+        className={`mega-nav${megaOpen ? " is-open" : ""}`}
+        onPointerEnter={() => setMegaOpen(true)}
+        onPointerLeave={() => setMegaOpen(false)}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) {
+            setMegaOpen(false);
+          }
+        }}
       >
-        <span className="dock-peek" aria-hidden="true">
-          结构索引
-        </span>
-        <div className="dock-inner" inert={dockCollapsed}>
-          <div className="placard-top">
-            <h2 id="placard-heading" className="visually-hidden">
-              结构索引
-            </h2>
-            <input
-              className="placard-search"
-              type="search"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="如：左心室 / left ventricle / LV"
-              aria-label="按编号或名称查找结构"
-              value={dockQuery}
-              onCompositionStart={() => {
-                composingRef.current = true;
-              }}
-              onCompositionEnd={(event) => {
-                composingRef.current = false;
-                searchDock(event.currentTarget.value);
-              }}
-              onChange={(event) => {
-                if (composingRef.current) setDockQuery(event.target.value);
-                else searchDock(event.target.value);
-              }}
-            />
-            <button
-              type="button"
-              className="placard-theme-btn"
-              aria-pressed={colorTheme === "medical"}
-              onClick={toggleColorTheme}
-              title="在温润的医学写实色与高对比教学分区色之间切换"
-            >
-              {colorTheme === "medical" ? "写实色" : "分区色"}
-            </button>
+        <button
+          ref={megaTriggerRef}
+          type="button"
+          className="mega-trigger"
+          aria-expanded={megaOpen}
+          aria-controls="heart-nav-panel"
+          onClick={() => setMegaOpen(true)}
+        >
+          <SearchGlyph />
+          <span className="mega-trigger-label">心脏导航</span>
+          <span className="mega-trigger-hint" aria-hidden="true">
+            悬停展开
+          </span>
+        </button>
+        <nav id="heart-nav-panel" className="mega-panel" aria-label="结构索引" inert={!megaOpen}>
+          <div className="mega-card">
+            <div className="mega-head">
+              <div>
+                <p className="mega-eyebrow">心脏导航</p>
+                <h2 id="placard-heading" className="mega-title">
+                  结构索引
+                </h2>
+                <p className="mega-sub">点选一块结构，心脏会转向它并高亮。</p>
+              </div>
+              <button
+                type="button"
+                className="placard-theme-btn"
+                aria-pressed={colorTheme === "medical"}
+                onClick={toggleColorTheme}
+                title="在温润的医学写实色与高对比教学分区色之间切换"
+              >
+                {colorTheme === "medical" ? "写实色" : "分区色"}
+              </button>
+            </div>
+            <div className="mega-search">
+              <SearchGlyph />
+              <input
+                className="placard-search"
+                type="search"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="搜索：左心室 / left ventricle / 3"
+                aria-label="按编号或名称查找结构"
+                value={dockQuery}
+                onCompositionStart={() => {
+                  composingRef.current = true;
+                }}
+                onCompositionEnd={(event) => {
+                  composingRef.current = false;
+                  searchDock(event.currentTarget.value);
+                }}
+                onChange={(event) => {
+                  if (composingRef.current) setDockQuery(event.target.value);
+                  else searchDock(event.target.value);
+                }}
+              />
+            </div>
+            <ul className="mega-index">
+              {megaMatches.map((s) => (
+                <li key={s.id}>
+                  <PlacardRow
+                    structure={s}
+                    active={s.id === selectedId}
+                    onHover={(hoverId) => setHoveredDockId(hoverId)}
+                    onPick={(id) => {
+                      selectFromIndex(id, false);
+                      setDockQuery("");
+                      setMegaOpen(false);
+                    }}
+                  />
+                </li>
+              ))}
+            </ul>
+            {dockQuery.trim() && megaMatches.length === 0 && (
+              <p className="mega-empty" role="status">
+                没有找到匹配的结构，试试编号、中文名或英文名。
+              </p>
+            )}
+            <div className="mega-foot">
+              {catalog.excluded.length > 0 && (
+                <p className="placard-note">
+                  未纳入：{catalog.excluded.map((e) => `${e.id}（${e.reason}）`).join("；")}
+                </p>
+              )}
+              {attribution && <p className="placard-source">{attribution}</p>}
+            </div>
           </div>
-          <ul className="placard-index">
-            {structures.map((s) => (
-              <li key={s.id}>
-                <PlacardRow
-                  structure={s}
-                  active={s.id === selectedId}
-                  onHover={(hoverId) => setHoveredDockId(hoverId)}
-                  onPick={(id) => selectFromIndex(id)}
-                />
-              </li>
-            ))}
-          </ul>
-          {catalog.excluded.length > 0 && (
-            <p className="placard-note">
-              未纳入：{catalog.excluded.map((e) => `${e.id}（${e.reason}）`).join("；")}
-            </p>
-          )}
-          {attribution && <p className="placard-source">{attribution}</p>}
-        </div>
-      </aside>
+        </nav>
+      </div>
 
       {!selected && (
         <div className="scene-actions">
@@ -580,7 +630,6 @@ function Browser({ catalog }: { catalog: Catalog }) {
         prefill={assistantPrefill}
         onOpenChange={setAssistantOpen}
         onWidthChange={setAssistantWidth}
-        onOpenSketchGame={() => openCirculation("sketch")}
         onOpenQuiz={() => setQuizOpen(true)}
       />
 
@@ -620,6 +669,15 @@ function Browser({ catalog }: { catalog: Catalog }) {
         />
       )}
     </div>
+  );
+}
+
+function SearchGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" focusable="false">
+      <circle cx="10.5" cy="10.5" r="6.4" fill="none" stroke="currentColor" strokeWidth="2" />
+      <path d="M15.3 15.3 21 21" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
   );
 }
 

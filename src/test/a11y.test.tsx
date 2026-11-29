@@ -39,8 +39,8 @@ describe("可访问性", () => {
     expect(screen.getAllByRole("listitem").length).toBeGreaterThanOrEqual(9);
   });
 
-  it("血液循环 2D 交互与血管连接辨析界面没有 axe 违规", async () => {
-    const { container } = render(<CirculationDemo onClose={() => undefined} initialTab="sketch" />);
+  it("血液循环 2D 交互与氧气探险界面没有 axe 违规", async () => {
+    const { container } = render(<CirculationDemo onClose={() => undefined} initialTab="oxygen" />);
     const results = await axe.run(container, {
       rules: { "color-contrast": { enabled: false } },
     });

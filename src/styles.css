@@ -33,17 +33,17 @@
 body {
   margin: 0;
   min-height: 100vh;
-  /* 近黑底 + 心脏位置透出的暗红渲染光，像被一束红光从心腔里点亮。 */
+  /* 黑色主底，仅在心脏正后方留一层压低饱和度的暗红余温。 */
   background:
     radial-gradient(
-      120vw 92vh at 50% 44%,
-      #3a0d12 0%,
-      #25080d 26%,
-      #120406 50%,
-      #050304 76%,
-      #040304 100%
+      110vw 88vh at 50% 46%,
+      #1f0d10 0%,
+      #150709 26%,
+      #0a0405 52%,
+      #040203 78%,
+      #020202 100%
     ),
-    #040304;
+    #020202;
   color: var(--ink);
 }
 
@@ -1530,9 +1530,6 @@ html[data-heart-pulse="off"] .assistant-launcher img {
   width: 100%;
   height: 100%;
   min-height: 0;
-  /* 左栏是浮层，不占布局宽度；舞台收窄时需要显式预留，否则心脏左缘会藏到目录下面。 */
-  --dock-gutter: 1.5rem;
-  --dock-width: 20rem;
 }
 
 .scene-heart {
@@ -1545,7 +1542,7 @@ html[data-heart-pulse="off"] .assistant-launcher img {
   padding: 0;
 }
 
-/* 舞台光池：心脏背后一团暗红渲染光，外圈迅速收黑，把视线压到心脏上。 */
+/* 舞台光池：心脏背后一团低饱和暗红余温，外圈收黑，把视线压到心脏上。 */
 .scene-heart::before {
   content: "";
   position: absolute;
@@ -1553,13 +1550,13 @@ html[data-heart-pulse="off"] .assistant-launcher img {
   z-index: 0;
   background:
     radial-gradient(
-      72vw 64vh at 50% 47%,
-      rgb(255 78 74 / 17%),
-      rgb(196 38 46 / 9%) 42%,
-      rgb(120 16 24 / 3%) 66%,
-      rgb(0 0 0 / 0%) 84%
+      68vw 60vh at 50% 49%,
+      rgb(150 62 58 / 12%),
+      rgb(112 34 38 / 6%) 44%,
+      rgb(58 16 20 / 2%) 68%,
+      rgb(0 0 0 / 0%) 86%
     ),
-    radial-gradient(30vw 17vh at 50% 74%, rgb(255 92 62 / 9%), rgb(255 92 62 / 0%) 96%);
+    radial-gradient(26vw 15vh at 50% 74%, rgb(140 62 46 / 5%), rgb(140 62 46 / 0%) 96%);
   pointer-events: none;
 }
 
@@ -1793,97 +1790,183 @@ html[data-heart-pulse="off"] .assistant-launcher img {
   font-size: 0.95em;
 }
 
-/* ---------- 透明侧栏索引：进入铺开，2 秒后收进左缘，悬停滑出 ---------- */
-.scene-dock {
+/* ---------- 顶部「心脏导航」巨型菜单：悬停铺开，点选结构转向高亮 ---------- */
+.mega-nav {
   position: fixed;
-  top: 50%;
-  bottom: auto;
-  left: 0;
-  z-index: 24;
-  width: var(--dock-width);
-  max-height: calc(100vh - 8rem);
-  overflow: auto;
-  padding: 1.1rem 1.35rem 1.1rem 1.6rem;
-  transform: translate(0, -50%);
-  color: #f8fafc;
-  background: none;
-  border: 0;
-  box-shadow: none;
-  text-shadow: 0 1px 12px rgb(0 0 0 / 55%);
-  transition: transform 560ms cubic-bezier(0.2, 0.7, 0.2, 1);
-  will-change: transform;
-  scrollbar-width: thin;
-  scrollbar-color: rgb(255 255 255 / 22%) transparent;
-}
-
-.scene-dock.is-collapsed {
-  transform: translate(calc(-100% + 30px), -50%);
-}
-
-.dock-inner {
-  transition: opacity 360ms ease;
-}
-
-.scene-dock.is-collapsed .dock-inner {
-  opacity: 0;
-  pointer-events: none;
-}
-
-/* 收进侧边后留在边缘的呼吸标记：一竖条微光 + 竖排「结构索引」。 */
-.dock-peek {
-  position: absolute;
-  top: 50%;
-  right: 4px;
-  z-index: 2;
+  top: 0.85rem;
+  left: 50%;
+  z-index: 30;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.6rem;
-  width: 22px;
-  padding: 0.95rem 0 0.8rem;
-  transform: translateY(-50%);
-  border-radius: 999px;
-  background: linear-gradient(180deg, rgb(255 120 90 / 20%), rgb(255 255 255 / 4%));
-  box-shadow: 0 0 26px rgb(255 80 60 / 14%);
-  color: #f1c9b5;
-  font-size: 0.64rem;
-  letter-spacing: 0.4em;
-  writing-mode: vertical-rl;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 420ms ease;
+  transform: translateX(-50%);
 }
 
-.dock-peek::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: #ff8a6a;
-  box-shadow: 0 0 10px #ff6a4a;
-}
-
-.scene-dock.is-collapsed .dock-peek {
-  opacity: 1;
-  pointer-events: auto;
-  animation: dock-breath 3.6s ease-in-out infinite;
-}
-
-@keyframes dock-breath {
-  0%,
-  100% {
-    box-shadow: 0 0 18px rgb(255 80 60 / 10%);
-  }
-  50% {
-    box-shadow: 0 0 30px rgb(255 96 70 / 26%);
-  }
-}
-
-.placard-top {
-  display: flex;
+.mega-trigger {
+  display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 0.2rem;
+  padding: 0.46rem 1.05rem 0.46rem 0.9rem;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 999px;
+  background: rgb(16 9 11 / 76%);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 42%);
+  color: #f4e9e1;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition:
+    border-color 160ms ease,
+    background 160ms ease;
+}
+
+.mega-trigger svg {
+  color: #f0a08f;
+}
+
+.mega-trigger:hover,
+.mega-nav.is-open .mega-trigger {
+  border-color: rgb(240 160 143 / 55%);
+  background: rgb(30 15 18 / 88%);
+}
+
+.mega-trigger-hint {
+  color: #a89a92;
+  font-size: 0.62rem;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+}
+
+.mega-panel {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: min(60rem, calc(100vw - 2.4rem));
+  max-height: calc(100dvh - 6.45rem);
+  /* 顶部留出透明缓冲区，鼠标从按钮滑向卡片时不离开悬停区 */
+  padding: 0.55rem 0 0;
+  overflow: auto;
+  visibility: hidden;
+  opacity: 0;
+  transform: translate(-50%, -8px);
+  pointer-events: none;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 20%) transparent;
+  transition:
+    opacity 180ms ease,
+    transform 220ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    visibility 0s linear 220ms;
+}
+
+.mega-nav.is-open .mega-panel {
+  visibility: visible;
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+  transition:
+    opacity 200ms ease,
+    transform 240ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    visibility 0s;
+}
+
+.mega-card {
+  display: grid;
+  gap: 0.7rem;
+  padding: 1rem 1.05rem 1.05rem;
+  border: 1px solid rgb(255 255 255 / 13%);
+  border-radius: 22px;
+  background:
+    radial-gradient(80% 130% at 50% 0%, rgb(122 40 44 / 24%), transparent 62%), rgb(11 6 8 / 94%);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 30px 74px rgb(0 0 0 / 58%);
+}
+
+.mega-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.mega-eyebrow {
+  margin: 0;
+  color: #f0a08f;
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.22em;
+}
+
+.mega-title {
+  margin: 0.1rem 0 0;
+  font-size: 1.02rem;
+  letter-spacing: 0.05em;
+}
+
+.mega-sub {
+  margin: 0.16rem 0 0;
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+}
+
+.mega-search {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid rgb(255 255 255 / 14%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 5%);
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.mega-search svg {
+  flex: none;
+  color: #f0a08f;
+}
+
+.mega-search:focus-within {
+  border-color: rgb(240 160 143 / 55%);
+  box-shadow: 0 0 0 3px rgb(240 160 143 / 12%);
+}
+
+.mega-index {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.15rem 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mega-index li {
+  min-width: 0;
+}
+
+.mega-empty {
+  margin: 0.2rem 0;
+  color: var(--ink-muted);
+  font-size: 0.76rem;
+}
+
+.mega-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.4rem 1rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+}
+
+.mega-foot:empty {
+  display: none;
 }
 
 .placard-search {
@@ -1892,17 +1975,19 @@ html[data-heart-pulse="off"] .assistant-launcher img {
   min-width: 0;
   width: 100%;
   margin: 0;
-  padding: 0 0 0.52rem;
-  /* 只有最上面这条细线，输入框本身没有边框和底色。 */
+  padding: 0;
   border: 0;
-  border-bottom: 1px solid rgb(255 255 255 / 30%);
   border-radius: 0;
   background: none;
-  color: #ece6d8;
+  color: #f2e9e1;
   font-family: var(--mono);
-  font-size: 0.9rem;
-  letter-spacing: 0.14em;
+  font-size: 0.86rem;
+  letter-spacing: 0.1em;
   appearance: none;
+}
+
+.placard-search:focus-visible {
+  outline: none;
 }
 
 .placard-theme-btn {
@@ -1936,14 +2021,8 @@ html[data-heart-pulse="off"] .assistant-launcher img {
 .placard-search::placeholder {
   color: #8b97a4;
   font-family: "Songti SC", "Noto Serif SC", "Source Han Serif SC", SimSun, STSong, serif;
-  font-size: 0.88rem;
+  font-size: 0.84rem;
   letter-spacing: 0.08em;
-}
-
-.placard-search:focus-visible {
-  border-bottom-color: transparent;
-  box-shadow: 0 1px 0 var(--warm);
-  outline: none;
 }
 
 .placard-search::-webkit-search-cancel-button,
@@ -1951,10 +2030,12 @@ html[data-heart-pulse="off"] .assistant-launcher img {
   display: none;
 }
 
-.placard-index {
-  margin: 0;
-  padding: 0.15rem 0 0;
-  list-style: none;
+.mega-index .placard-row {
+  grid-template-columns: 1.55rem minmax(0, 1fr) minmax(0, 0.95fr);
+  gap: 0.5rem;
+  padding: 0.5rem 0.55rem;
+  border-top: 0;
+  border-radius: 12px;
 }
 
 .placard-row {
@@ -1980,12 +2061,8 @@ html[data-heart-pulse="off"] .assistant-launcher img {
 }
 
 .placard-row[aria-pressed="true"] {
-  background: rgb(56 189 248 / 12%);
+  background: rgb(255 255 255 / 10%);
   box-shadow: inset 3px 0 0 var(--row-color, var(--accent));
-}
-
-.placard-index li + li .placard-row {
-  border-top: 1px solid rgb(255 255 255 / 9%);
 }
 
 .placard-row:hover .placard-cn {
@@ -2065,6 +2142,22 @@ html[data-heart-pulse="off"] .assistant-launcher img {
   font-size: 0.74rem;
 }
 
+.mega-foot .placard-note,
+.mega-foot .placard-source {
+  margin: 0;
+  padding: 0;
+  border-top: 0;
+}
+
+.mega-foot .placard-note {
+  flex: 1 1 18rem;
+}
+
+.mega-foot .placard-source {
+  flex: 0 1 auto;
+  text-align: right;
+}
+
 .scene-actions {
   position: fixed;
   left: 50%;
@@ -2075,15 +2168,15 @@ html[data-heart-pulse="off"] .assistant-launcher img {
   transform: translateX(-50%);
 }
 
-/* 按钮只留两级：实底暗红主按钮 + 描边次按钮，直角小圆角，不加渐变和辉光。 */
+/* 按钮只留两级：实底暗红主按钮 + 描边次按钮，统一圆角卡，不加渐变和辉光。 */
 .ct-cta {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.7rem;
-  padding: 0.55rem 1.15rem;
+  padding: 0.6rem 1.25rem;
   border: 1px solid #a83945;
-  border-radius: 4px;
+  border-radius: 16px;
   background: #8c2b36;
   color: #ffffff;
   font: inherit;
@@ -2157,17 +2250,17 @@ html[data-heart-pulse="off"] .assistant-launcher img {
 }
 
 .detail-panel::-webkit-scrollbar,
-.scene-dock::-webkit-scrollbar {
+.mega-panel::-webkit-scrollbar {
   width: 6px;
 }
 
 .detail-panel::-webkit-scrollbar-track,
-.scene-dock::-webkit-scrollbar-track {
+.mega-panel::-webkit-scrollbar-track {
   background: transparent;
 }
 
 .detail-panel::-webkit-scrollbar-thumb,
-.scene-dock::-webkit-scrollbar-thumb {
+.mega-panel::-webkit-scrollbar-thumb {
   background: rgb(255 255 255 / 20%);
   border-radius: 999px;
 }
@@ -2840,11 +2933,11 @@ html[data-heart-pulse="off"] .assistant-launcher img {
 }
 
 /* ---------- 悬浮面板互斥：同一时间只让一层浮在场景上 ---------- */
-/* CT 抽屉与信息卡/结构目录互斥：抽屉已占满右侧，底层再露出半截只会重影、误触。 */
-.scene-shell.ct-open .scene-dock,
+/* CT 抽屉与信息卡/心脏导航互斥：抽屉已占满右侧，底层再露出半截只会重影、误触。 */
+.scene-shell.ct-open .mega-nav,
 .scene-shell.ct-open .detail-panel,
-/* 小心与结构目录互斥；宽屏时信息卡左移让位，窄屏时直接收起。 */
-.scene-shell.assistant-open .scene-dock,
+/* 小心与心脏导航互斥；宽屏时信息卡左移让位，窄屏时直接收起。 */
+.scene-shell.assistant-open .mega-nav,
 .scene-shell.assistant-hide .detail-panel {
   visibility: hidden;
 }
@@ -2859,32 +2952,17 @@ html[data-heart-pulse="off"] .assistant-launcher img {
   padding: 0;
 }
 
-/* 中等桌面宽（52rem ~ 76rem，如 1024px 分屏浏览器）：收紧左右 HUD 栏宽，保证中间 3D 心脏完整居中不遮挡 */
+/* 中等桌面宽（52rem ~ 76rem，如 1024px 分屏浏览器）：收紧信息卡，心脏完整居中不遮挡 */
 @media (max-width: 76rem) and (min-width: 52.001rem) {
-  .scene-shell {
-    --dock-gutter: 12px;
-    --dock-width: 14.5rem;
-  }
-
-  .scene-dock {
-    left: 12px;
-    padding: 0.75rem;
-  }
-
-  .placard-latin {
-    display: none;
-  }
-
-  .placard-row {
-    grid-template-columns: 1.35rem minmax(0, 1fr);
-    padding: 0.38rem 0.35rem 0.38rem 0.45rem;
-  }
-
   .detail-panel {
     top: 12px;
     right: 12px;
     width: 21rem;
     max-height: calc(100dvh - 6.5rem);
+  }
+
+  .mega-panel {
+    width: min(52rem, calc(100vw - 1.6rem));
   }
 
   .scene-shell.has-detail .scene-heart {
@@ -2898,44 +2976,48 @@ html[data-heart-pulse="off"] .assistant-launcher img {
     left: 0.9rem;
   }
 
-  /* 窄屏顶部三栏 HUD 索引：保留内边距避免搜索框与文字贴圆角边裁切 */
-  .scene-dock {
-    top: 3.1rem;
-    left: 0.75rem;
-    right: 0.75rem;
-    bottom: auto;
-    width: auto;
-    max-height: 28vh;
-    padding: 0.65rem 0.85rem;
-    transform: none;
+  /* 窄屏导航仍是顶部居中胶囊，铺开时用两列圆角卡，不挤压心脏 */
+  .mega-nav {
+    top: 0.7rem;
+    width: calc(100vw - 1.5rem);
   }
 
-  /* 窄屏选中结构进入详情时，收起顶部索引与右下角吉祥物，让 3D 心脏与详情抽屉上下清晰分屏、互不遮挡 */
-  .scene-shell.has-detail .scene-dock {
+  .mega-panel {
+    width: calc(100vw - 1.2rem);
+    max-height: calc(100dvh - 5.4rem);
+  }
+
+  .mega-card {
+    padding: 0.9rem 0.85rem;
+    border-radius: 18px;
+  }
+
+  .mega-index {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 0.35rem;
+  }
+
+  .mega-index .placard-row {
+    grid-template-columns: 1.25rem minmax(0, 1fr);
+    gap: 0 0.4rem;
+    padding: 0.38rem 0.3rem;
+  }
+
+  .mega-search {
+    padding: 0.42rem 0.8rem;
+  }
+
+  .placard-search {
+    font-size: 0.82rem;
+  }
+
+  /* 窄屏选中结构进入详情时，收起顶部导航与右下角吉祥物，让 3D 心脏与详情抽屉上下清晰分屏、互不遮挡 */
+  .scene-shell.has-detail .mega-nav {
     display: none;
   }
 
   .scene-shell.has-detail .assistant {
     display: none;
-  }
-
-  .placard-search {
-    padding-bottom: 0.38rem;
-    font-size: 0.82rem;
-  }
-
-  /* 手机上九条索引排成三栏三行；一行只有约 100px，斜体名会被切碎，
-     所以拉丁名只留给读屏，视觉上看编号 + 中文，完整英文名在详情卡里。 */
-  .placard-index {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: 0.75rem;
-  }
-
-  .placard-row {
-    grid-template-columns: 1.2rem minmax(0, 1fr);
-    gap: 0 0.4rem;
-    padding: 0.32rem 0.25rem;
   }
 
   .placard-no {
@@ -2961,10 +3043,6 @@ html[data-heart-pulse="off"] .assistant-launcher img {
     clip: rect(0 0 0 0);
     white-space: nowrap;
     border: 0;
-  }
-
-  .placard-index li:nth-child(-n + 3) .placard-row {
-    border-top: 0;
   }
 
   .placard-note,

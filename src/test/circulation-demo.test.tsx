@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
@@ -121,22 +121,7 @@ describe("CirculationDemo", () => {
     expect(screen.getByText(/红细胞第 2 \/ 12 站/)).toBeInTheDocument();
   });
 
-  it("血管连接辨析一步纠错：接对后给出正确解剖结论并可换图", async () => {
-    const user = userEvent.setup();
-    render(<CirculationDemo onClose={() => undefined} initialTab="sketch" />);
-
-    expect(
-      screen.getByText(/待纠错示意图：「肺泡毛细血管网 → 肺静脉 ⇢ ❌ 右心房」/),
-    ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "接到 左心房" }));
-
-    expect(screen.getByText(/接对了！/)).toBeInTheDocument();
-    expect(screen.getByText(/左右共 4 条肺静脉开口于左心房后壁/)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "换一张再练" }));
-    expect(screen.getByText(/待纠错示意图：「右心室 ⇢ ❌ 升主动脉」/)).toBeInTheDocument();
-  });
-
-  it("气体交换与氧运输分流交互与二尖瓣关闭不全实验猜想", async () => {
+  it("二尖瓣关闭不全实验猜想可验证反流动画", async () => {
     const user = userEvent.setup();
     render(<CirculationDemo onClose={() => undefined} />);
 
@@ -145,12 +130,31 @@ describe("CirculationDemo", () => {
     expect(screen.getByText(/猜想正确！/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "开启反流动画验证" }));
     expect(screen.getByRole("button", { name: /正在模拟二尖瓣关闭不全/ })).toBeInTheDocument();
+  });
 
-    await user.click(screen.getByRole("tab", { name: /气体交换与氧运输/ }));
-    await user.click(screen.getByRole("button", { name: /把 O₂ 装进毛细血管红细胞/ }));
-    await user.click(screen.getByRole("button", { name: "穿过血管壁，进入肌肉细胞供能" }));
-    await user.click(screen.getByRole("button", { name: "留在血管，经腔静脉回右心房" }));
-    expect(screen.getByText(/完整走通一圈/)).toBeInTheDocument();
+  it("跟着氧气去探险：氧气角色沿闭环前进，可暂停、重开并调速", async () => {
+    const user = userEvent.setup();
+    render(<CirculationDemo onClose={() => undefined} initialTab="oxygen" />);
+
+    expect(screen.getByRole("tab", { name: /跟着氧气去探险/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    const panel = screen.getByRole("region", { name: "跟着氧气去探险互动面板" });
+    expect(panel).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /氧气分子角色/ })).toBeInTheDocument();
+    expect(within(panel).getByText(/从全身组织出发/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /暂停探险/ }));
+    expect(screen.getByRole("button", { name: /继续探险/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /重新出发/ }));
+    expect(screen.getByRole("button", { name: /暂停探险/ })).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("slider", { name: "氧气探险速度" }), {
+      target: { value: "2" },
+    });
+    expect(screen.getByText("2×")).toBeInTheDocument();
   });
 
   it("反流猜想弹窗是真正的模态层：焦点进入弹窗，Esc 只关闭弹窗而不退出演示", async () => {

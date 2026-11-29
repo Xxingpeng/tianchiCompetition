@@ -44,7 +44,7 @@
   width: 100%;
   padding: 0.55rem 1rem;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: 16px;
   background: rgb(255 255 255 / 4%);
   color: var(--ink-muted);
   font: inherit;
@@ -110,13 +110,15 @@
 .circ-tabs {
   display: flex;
   flex-wrap: nowrap;
-  gap: 0;
+  gap: 0.25rem;
   overflow-x: auto;
   scrollbar-width: none;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.22rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 4%);
 }
 
 .circ-tabs::-webkit-scrollbar {
@@ -124,14 +126,14 @@
 }
 
 .circ-tab {
-  flex: 1 0 auto;
+  flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.35rem;
-  padding: 0.32rem 0.65rem;
+  padding: 0.34rem 0.85rem;
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: 999px;
   background: transparent;
   color: var(--ink-muted);
   font: inherit;
@@ -167,11 +169,11 @@
 }
 
 .circ-tab.is-active {
-  border-color: transparent;
-  background: transparent;
+  border-color: rgb(248 113 113 / 42%);
+  background: rgb(239 68 68 / 16%);
   color: #fff7f7;
   font-weight: 600;
-  box-shadow: inset 0 -2px 0 #ef4444;
+  box-shadow: none;
 }
 
 .circ-head-actions {
@@ -188,7 +190,7 @@
   display: none;
   padding: 0.28rem 0.62rem;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 999px;
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -219,7 +221,7 @@
 .circ-cut-toggle {
   padding: 0.44rem 0.85rem;
   border: 1px solid #ef4444;
-  border-radius: 0.35rem;
+  border-radius: 999px;
   background: #be123c;
   color: #ffffff;
   font: inherit;
@@ -241,7 +243,7 @@
   gap: 0.35rem;
   padding: 0.4rem 0.8rem;
   border: 1px solid rgb(251 191 36 / 55%);
-  border-radius: 0.35rem;
+  border-radius: 999px;
   background: rgb(245 158 11 / 10%);
   color: #fde68a;
   font: inherit;
@@ -278,7 +280,7 @@
   gap: 0.45rem;
   padding: 0.42rem 0.85rem 0.42rem 0.95rem;
   border: 1px solid rgb(248 113 113 / 48%);
-  border-radius: 3px;
+  border-radius: 999px;
   background: rgb(239 68 68 / 16%);
   color: #fee2e2;
   font: inherit;
@@ -365,7 +367,7 @@
   margin: 0;
   padding: 0.6rem 0.9rem;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 12px;
   background: rgb(5 10 18 / 88%);
   color: var(--ink-muted);
   font-size: 0.78rem;
@@ -390,7 +392,7 @@
   gap: 0.3rem;
   padding: 0.16rem 0.46rem;
   border: 1px solid rgb(150 195 255 / 26%);
-  border-radius: 2px;
+  border-radius: 999px;
   background: rgb(3 10 20 / 82%);
   color: #e9f3ff;
   font-size: 0.66rem;
@@ -446,7 +448,7 @@
   width: min(19rem, 36vw);
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--line);
-  border-radius: 4px;
+  border-radius: 16px;
   background: rgb(5 9 16 / 90%);
   box-shadow: 0 10px 28px rgb(0 0 0 / 32%);
 }
@@ -490,14 +492,14 @@
   display: inline-flex;
   padding: 0.12rem;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 999px;
   background: transparent;
 }
 
 .hc-focus button {
   padding: 0.24rem 0.55rem;
   border: 0;
-  border-radius: 2px;
+  border-radius: 999px;
   background: transparent;
   color: var(--ink-muted);
   font: inherit;
@@ -514,7 +516,7 @@
   margin-left: auto;
   padding: 0.26rem 0.6rem;
   border: 1px solid rgb(248 113 113 / 45%);
-  border-radius: 3px;
+  border-radius: 999px;
   background: rgb(239 68 68 / 12%);
   color: #ffe4e6;
   font: inherit;
@@ -564,7 +566,7 @@
   gap: 0.75rem;
   padding: 0.32rem 0.6rem;
   border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 3px;
+  border-radius: 999px;
   background: rgb(5 8 14 / 82%);
   color: var(--ink-muted);
   font-size: 0.68rem;
@@ -594,7 +596,7 @@
   padding: 0.72rem 0.9rem;
   border: 1px solid var(--line);
   border-top: 2px solid #ef4444;
-  border-radius: 4px;
+  border-radius: 16px;
   background: rgb(6 10 17 / 92%);
   box-shadow: 0 10px 30px rgb(0 0 0 / 32%);
 }
@@ -625,7 +627,7 @@
   flex: none;
   padding: 0.16rem 0.48rem;
   border: 1px solid rgb(255 255 255 / 16%);
-  border-radius: 3px;
+  border-radius: 999px;
   background: transparent;
   color: var(--ink-muted);
   font: inherit;
@@ -777,7 +779,7 @@
   width: 100%;
   padding: 0.4rem 0.55rem;
   border: 1px solid transparent;
-  border-radius: 3px;
+  border-radius: 12px;
   background: transparent;
   color: var(--ink-muted);
   font: inherit;
@@ -821,7 +823,7 @@
 .circ-play {
   padding: 0.42rem 1.1rem;
   border: 1px solid #ef4444;
-  border-radius: 4px;
+  border-radius: 999px;
   background: #be123c;
   color: #ffffff;
   font: inherit;
@@ -837,7 +839,7 @@
 .circ-replay {
   padding: 0.42rem 0.85rem;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 999px;
   background: transparent;
   color: var(--ink-muted);
   font: inherit;
@@ -854,14 +856,14 @@
   display: inline-flex;
   padding: 0.15rem;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 999px;
   background: transparent;
 }
 
 .circ-speeds button {
   padding: 0.3rem 0.6rem;
   border: 0;
-  border-radius: 2px;
+  border-radius: 999px;
   background: transparent;
   color: var(--ink-muted);
   font: inherit;
@@ -1136,7 +1138,7 @@
   margin: 0;
   padding: 0.42rem 0.8rem;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 12px;
   background: rgb(15 23 42 / 86%);
   color: #e0f2fe;
   font-size: 0.76rem;
@@ -1188,7 +1190,7 @@
   margin: 0 auto;
   display: block;
   padding: 0.35rem 0.55rem;
-  border-radius: 4px;
+  border-radius: 16px;
   background: rgb(6 11 20 / 88%);
   border: 1px solid rgb(255 255 255 / 12%);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 5%);
@@ -1208,15 +1210,10 @@
   }
 }
 
-/* 闯关模式（改错图 / 追氧气）：保持清晰宽幅与下方任务面板同屏协调 */
-.circulation.is-tab-sketch .diagram-svg {
-  max-width: min(100%, 44rem);
-  max-height: min(42vh, 22rem);
-}
-
+/* 氧气探险模式：示意图保持清晰宽幅，与下方控制台同屏协调 */
 .circulation.is-tab-oxygen .diagram-svg {
-  max-width: min(100%, 44rem);
-  max-height: min(40vh, 21rem);
+  max-width: min(100%, 46rem);
+  max-height: min(46vh, 24.5rem);
 }
 
 /* 手机端示意图保留可读字号，横向滑动查看整圈，而不是整图缩到看不清 */
@@ -1317,7 +1314,7 @@
 .regurg-modal {
   padding: 0.85rem 1rem;
   border: 1px solid rgb(255 255 255 / 14%);
-  border-radius: 4px;
+  border-radius: 16px;
   background: rgb(7 12 21 / 94%);
   display: grid;
   gap: 0.55rem;
@@ -1331,40 +1328,92 @@
   letter-spacing: 0.06em;
 }
 
-.diagram-card-q,
-.diagram-card-answer,
-.diagram-card-mystery,
-.diagram-game-desc,
-.diagram-game-hint {
-  margin: 0;
-  font-size: 0.8rem;
-  line-height: 1.5;
+/* 氧气探险控制台：角色闭环 + 胶囊速度条 + 圆角解说卡 */
+.svg-o2-layer {
+  pointer-events: none;
 }
 
-.diagram-card-mystery {
-  color: #fde68a;
+.svg-o2-badge {
+  fill: #ffd9cf;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
-.diagram-card-answer {
-  color: #a7f3d0;
+.oxygen-panel {
+  gap: 0.6rem;
 }
 
-.diagram-game-head {
+.oxygen-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 0.5rem;
 }
 
-.diagram-game-head h3,
-.diagram-game-panel > h3,
-.oxygen-zone h4 {
-  margin: 0.15rem 0 0;
-  font-size: 0.9rem;
+.oxygen-head h3 {
+  margin: 0.12rem 0 0;
+  font-size: 0.95rem;
 }
 
-.diagram-case-switch,
+.oxygen-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.oxygen-caption {
+  margin: 0;
+  min-height: 2.6em;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 4%);
+  color: #fde2d6;
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.oxygen-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 1.1rem;
+}
+
+.oxygen-speed {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.3rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 3%);
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+
+.oxygen-speed input {
+  width: 8.5rem;
+  accent-color: #f87171;
+}
+
+.oxygen-speed output {
+  min-width: 2.1em;
+  text-align: right;
+  color: #ffe4e6;
+  font-variant-numeric: tabular-nums;
+}
+
+.oxygen-tip {
+  flex: 1 1 16rem;
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
 .diagram-game-actions,
 .regurg-actions {
   display: flex;
@@ -1372,31 +1421,12 @@
   gap: 0.4rem;
 }
 
-.diagram-node-pills {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
-  gap: 0.38rem;
-}
-
-.diagram-pill {
-  text-align: center;
-}
-
-.oxygen-btn-group {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.36rem;
-}
-
-.diagram-case-switch button,
 .diagram-btn,
-.diagram-pill,
-.oxygen-btn-group button,
 .diagram-blind-btn,
 .regurg-options button {
   padding: 0.36rem 0.68rem;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 999px;
   background: transparent;
   color: var(--ink);
   font: inherit;
@@ -1404,9 +1434,7 @@
   cursor: pointer;
 }
 
-.diagram-case-switch button[aria-pressed="true"],
-.diagram-btn.is-accent,
-.oxygen-btn-group button[aria-pressed="true"] {
+.diagram-btn.is-accent {
   border-color: rgb(248 113 113 / 60%);
   background: rgb(239 68 68 / 14%);
   color: #ffe4e6;
@@ -1418,160 +1446,6 @@
   color: #fef3c7;
 }
 
-.diagram-feedback {
-  margin: 0;
-  padding: 0.45rem 0.65rem;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  background: rgb(15 23 42 / 70%);
-  color: #e2e8f0;
-  font-size: 0.76rem;
-  line-height: 1.45;
-}
-
-.diagram-feedback.is-ok {
-  border: 1px solid rgb(52 211 153 / 45%);
-  background: rgb(16 185 129 / 14%);
-  color: #d1fae5;
-}
-
-.diagram-blind-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.4rem;
-}
-
-.diagram-blind-btn {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  text-align: left;
-}
-
-.diagram-blind-btn.is-oxy {
-  border-color: rgb(244 63 94 / 55%);
-  background: rgb(244 63 94 / 14%);
-}
-
-.diagram-blind-btn.is-deoxy {
-  border-color: rgb(76 141 255 / 55%);
-  background: rgb(76 141 255 / 14%);
-}
-
-/* 追氧气双放大区：中等及以上视口左右并排对照，大幅释放上方 2D 示意图高度 */
-.oxygen-zones {
-  display: grid;
-  grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
-  align-items: stretch;
-  gap: 0.65rem;
-}
-
-.oxygen-zone {
-  padding: 0.65rem 0.75rem;
-  border: 1px solid rgb(255 255 255 / 10%);
-  border-radius: 4px;
-  background: rgb(12 18 29 / 72%);
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-}
-
-.oxygen-zone > .diagram-btn {
-  margin-top: auto;
-}
-
-.oxygen-zone p {
-  margin: 0;
-  font-size: 0.76rem;
-  color: #cbd5e1;
-}
-
-.oxygen-split-row {
-  display: grid;
-  gap: 0.28rem;
-  font-size: 0.75rem;
-}
-
-/* 三步操作：每步一条横向卡，完成一步亮起左侧标号 */
-.oxygen-steps {
-  list-style: none;
-  display: grid;
-  gap: 0.5rem;
-  margin: 0;
-  padding: 0;
-}
-
-.oxygen-step {
-  display: grid;
-  gap: 0.4rem;
-  padding: 0.6rem 0.75rem;
-  border-left: 2px solid rgb(255 255 255 / 14%);
-  background: rgb(12 18 29 / 52%);
-}
-
-.oxygen-step.is-done {
-  border-left-color: #34d399;
-  background: rgb(16 185 129 / 8%);
-}
-
-.oxygen-step-head {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.oxygen-step-head > span {
-  display: grid;
-  place-items: center;
-  width: 1.4rem;
-  height: 1.4rem;
-  border: 1px solid rgb(255 255 255 / 22%);
-  border-radius: 2px;
-  color: #ff8a93;
-  font-size: 0.72rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.oxygen-step.is-done .oxygen-step-head > span {
-  border-color: #34d399;
-  color: #a7f3d0;
-}
-
-.oxygen-step-head h4 {
-  margin: 0;
-  font-size: 0.84rem;
-}
-
-.oxygen-step p {
-  margin: 0;
-  color: #cbd5e1;
-  font-size: 0.76rem;
-  line-height: 1.5;
-}
-
-.oxygen-btn-group button:disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
-}
-
-.diagram-sketch-success {
-  display: grid;
-  gap: 0.5rem;
-}
-
-@media (max-width: 42rem) {
-  .oxygen-zones,
-  .diagram-blind-list,
-  .oxygen-btn-group {
-    grid-template-columns: 1fr;
-  }
-}
-
 .hc-experiment-row {
   display: flex;
   flex-wrap: wrap;
@@ -1581,7 +1455,7 @@
 .hc-exp-btn {
   padding: 0.28rem 0.6rem;
   border: 1px solid rgb(251 113 133 / 42%);
-  border-radius: 3px;
+  border-radius: 999px;
   background: rgb(244 63 94 / 12%);
   color: #ffe4e6;
   font: inherit;
@@ -1695,7 +1569,7 @@
     padding: 0.6rem 0.85rem;
     border: 1px solid var(--line);
     border-top: 2px solid #ef4444;
-    border-radius: 4px;
+    border-radius: 16px;
     background: rgb(7 11 19 / 92%);
   }
 

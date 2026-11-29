@@ -175,7 +175,6 @@ export function AssistantPanel({
   prefill,
   onOpenChange,
   onWidthChange,
-  onOpenSketchGame,
   onOpenQuiz,
 }: {
   focus: StructureRecord | null;
@@ -184,7 +183,6 @@ export function AssistantPanel({
   prefill?: { text: string; token: number } | null;
   onOpenChange?: (open: boolean) => void;
   onWidthChange?: (width: number | null) => void;
-  onOpenSketchGame?: () => void;
   onOpenQuiz?: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -868,32 +866,18 @@ export function AssistantPanel({
             </div>
           </header>
 
-          {(onOpenSketchGame ?? onOpenQuiz) && (
+          {onOpenQuiz && (
             <div className="assistant-shortcuts" aria-label="小心课堂快捷入口">
-              {onOpenSketchGame && (
-                <button
-                  type="button"
-                  className="assistant-shortcut-btn"
-                  onClick={() => {
-                    setOpen(false);
-                    onOpenSketchGame();
-                  }}
-                >
-                  🔎 血管连接辨析
-                </button>
-              )}
-              {onOpenQuiz && (
-                <button
-                  type="button"
-                  className="assistant-shortcut-btn"
-                  onClick={() => {
-                    setOpen(false);
-                    onOpenQuiz();
-                  }}
-                >
-                  🎯 小心科学闯关
-                </button>
-              )}
+              <button
+                type="button"
+                className="assistant-shortcut-btn"
+                onClick={() => {
+                  setOpen(false);
+                  onOpenQuiz();
+                }}
+              >
+                🎯 小心科学闯关
+              </button>
             </div>
           )}
 
@@ -1038,32 +1022,18 @@ export function AssistantPanel({
       {tipOpen && !open && (
         <div className="assistant-tip" role="note">
           <p className="assistant-tip-text">{TIP_TEXT}</p>
-          {(onOpenSketchGame ?? onOpenQuiz) && (
+          {onOpenQuiz && (
             <div className="assistant-tip-actions">
-              {onOpenSketchGame && (
-                <button
-                  type="button"
-                  className="assistant-tip-btn"
-                  onClick={() => {
-                    setTipOpen(false);
-                    onOpenSketchGame();
-                  }}
-                >
-                  🔎 连接辨析
-                </button>
-              )}
-              {onOpenQuiz && (
-                <button
-                  type="button"
-                  className="assistant-tip-btn"
-                  onClick={() => {
-                    setTipOpen(false);
-                    onOpenQuiz();
-                  }}
-                >
-                  🎯 快问快答
-                </button>
-              )}
+              <button
+                type="button"
+                className="assistant-tip-btn"
+                onClick={() => {
+                  setTipOpen(false);
+                  onOpenQuiz();
+                }}
+              >
+                🎯 快问快答
+              </button>
             </div>
           )}
           <button

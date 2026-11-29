@@ -1,13 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChamberPhaseId } from "../data/chambers";
-import {
-  RBC_STATIONS,
-  SKETCH_CASES,
-  checkMuscleSplit,
-  type BloodState,
-  type CirculationTab,
-  type MuscleTarget,
-} from "../data/circulationLoop";
+import { RBC_STATIONS, type BloodState, type CirculationTab } from "../data/circulationLoop";
 import { DEOXY_BLOOD, OXY_BLOOD, type SceneFocus } from "../data/heartScene";
 
 interface Props {
@@ -17,23 +10,8 @@ interface Props {
   stationIndex: number;
   onSelectStation: (index: number) => void;
   regurgitation: boolean;
-  sketchCaseIndex: number;
-  onSketchCaseChange: (index: number) => void;
-  sketchFixed: boolean;
-  onSketchFixed: (fixed: boolean) => void;
-  onInspect3D: (focus: SceneFocus, parts: readonly string[]) => void;
   compact?: boolean;
 }
-
-const NODE_TARGETS: readonly { id: string; label: string }[] = [
-  { id: "ra", label: "右心房" },
-  { id: "rv", label: "右心室" },
-  { id: "pa", label: "肺动脉干" },
-  { id: "pv", label: "肺静脉" },
-  { id: "la", label: "左心房" },
-  { id: "lv", label: "左心室" },
-  { id: "aorta", label: "升主动脉" },
-];
 
 function bloodFill(state: BloodState): string {
   if (state === "oxy") return OXY_BLOOD;
@@ -42,11 +20,82 @@ function bloodFill(state: BloodState): string {
   return DEOXY_BLOOD;
 }
 
+/** 一圈闭环：全身 → 腔静脉 → 右心 → 肺动脉 → 肺泡 → 肺静脉 → 左心 → 主动脉 → 全身。 */
+const OXYGEN_LOOP_PATH = [
+  "M 290 388",
+  "C 180 388 92 352 92 260",
+  "L 92 170",
+  "Q 92 158 160 164",
+  "L 210 164",
+  "L 210 238",
+  "L 232 256",
+  "C 244 264 252 260 262 248",
+  "C 282 236 286 196 292 158",
+  "Q 296 120 290 104",
+  "L 380 104",
+  "Q 380 92 470 104",
+  "C 472 128 474 152 500 168",
+  "L 550 168",
+  "L 550 238",
+  "L 572 256",
+  "C 584 264 594 260 604 250",
+  "C 644 262 668 300 668 350",
+  "L 668 388",
+  "Q 668 402 470 394",
+  "L 290 388",
+  "Z",
+].join(" ");
+
+const OXYGEN_LAP_MS = 24_000;
+
+const OXYGEN_PHASES: readonly { from: number; text: string }[] = [
+  { from: 0, text: "从全身组织出发：血液里 CO₂ 多、O₂ 少，沿上、下腔静脉回右心。" },
+  { from: 0.25, text: "穿过右心房与三尖瓣，进入右心室。" },
+  { from: 0.36, text: "右心室收缩，推开肺动脉瓣，沿肺动脉奔向肺。" },
+  { from: 0.43, text: "到肺泡啦：CO₂ 呼出，O₂ 装进红细胞，血液变成鲜红。" },
+  { from: 0.53, text: "经肺静脉回到左心房，再穿过二尖瓣进入左心室。" },
+  { from: 0.68, text: "左心室发力射血，冲上升主动脉，奔向全身。" },
+  { from: 0.77, text: "沿主动脉抵达小腿肌肉的毛细血管。" },
+  { from: 0.89, text: "O₂ 下车进入肌肉细胞供能，带上 CO₂ 的血变暗，准备下一圈。" },
+];
+
+function oxygenPhaseAt(progress: number): { from: number; text: string } {
+  let phase = OXYGEN_PHASES[0]!;
+  for (const item of OXYGEN_PHASES) if (progress >= item.from) phase = item;
+  return phase;
+}
+
+function mixHex(from: string, to: string, t: number): string {
+  const a = parseInt(from.slice(1), 16);
+  const b = parseInt(to.slice(1), 16);
+  const ratio = Math.max(0, Math.min(1, t));
+  const channel = (shift: number): string => {
+    const av = (a >> shift) & 0xff;
+    const bv = (b >> shift) & 0xff;
+    return Math.round(av + (bv - av) * ratio)
+      .toString(16)
+      .padStart(2, "0");
+  };
+  return `#${channel(16)}${channel(8)}${channel(0)}`;
+}
+
+function oxygenBloodColor(progress: number): string {
+  if (progress < 0.42) return DEOXY_BLOOD;
+  if (progress < 0.53) return mixHex(DEOXY_BLOOD, OXY_BLOOD, (progress - 0.42) / 0.11);
+  if (progress < 0.86) return OXY_BLOOD;
+  if (progress < 0.96) return mixHex(OXY_BLOOD, DEOXY_BLOOD, (progress - 0.86) / 0.1);
+  return DEOXY_BLOOD;
+}
+
+function prefersReducedMotion(): boolean {
+  return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+}
+
 /**
- * 2D SVG 双循环拓扑与互动闯关视图：
+ * 2D SVG 双循环拓扑视图：
  * 1) 一条环形主回路，按“右心 → 肺 → 左心 → 全身 → 右心”单向阅读；
  * 2) 与 3D 心脏按“画面左=患者右心、画面右=患者左心”同向排布并实时联动；
- * 3) 承载单步连接纠错与氧气去向两步互动。
+ * 3) 氧气角色沿着同一条闭环跑完整圈，速度可调，血氧颜色随行程变化。
  */
 export function CirculationDiagram2D({
   tab,
@@ -55,50 +104,87 @@ export function CirculationDiagram2D({
   stationIndex,
   onSelectStation,
   regurgitation,
-  sketchCaseIndex,
-  onSketchCaseChange,
-  sketchFixed,
-  onSketchFixed,
-  onInspect3D,
   compact = false,
 }: Props) {
-  const [sketchFeedback, setSketchFeedback] = useState<string | null>(null);
-  const [oxygenLoaded, setOxygenLoaded] = useState(false);
-  const [muscleOxygen, setMuscleOxygen] = useState<MuscleTarget | null>(null);
-  const [muscleRbc, setMuscleRbc] = useState<MuscleTarget | null>(null);
+  const [o2Speed, setO2Speed] = useState(1);
+  const [o2Playing, setO2Playing] = useState(() => !prefersReducedMotion());
+  const o2PathRef = useRef<SVGPathElement>(null);
+  const o2TrailRef = useRef<SVGPathElement>(null);
+  const o2TravelerRef = useRef<SVGGElement>(null);
+  const o2BodyRef = useRef<SVGCircleElement>(null);
+  const o2CaptionRef = useRef<HTMLParagraphElement>(null);
+  const o2SpeedRef = useRef(o2Speed);
+  const o2PlayingRef = useRef(o2Playing);
+  const o2ProgressRef = useRef(0);
 
   const activeStation = RBC_STATIONS[stationIndex] ?? RBC_STATIONS[0]!;
-  const sketchCase = SKETCH_CASES[sketchCaseIndex] ?? SKETCH_CASES[0]!;
-  const muscleCheck = checkMuscleSplit(muscleOxygen, muscleRbc);
-  const sketchChoices = [sketchCase.correctTargetId, ...Object.keys(sketchCase.wrongFeedback)]
-    .slice(0, 3)
-    .map((id) => ({
-      id,
-      label: NODE_TARGETS.find((node) => node.id === id)?.label ?? id,
-    }));
 
   const oxyColor = OXY_BLOOD;
   const deoxyColor = DEOXY_BLOOD;
   const chambersContracting = tab === "heartbeat" && phaseId === "eject";
   const atriaContracting = tab === "heartbeat" && phaseId === "atrial";
 
-  function handleSketchNodePick(targetId: string): void {
-    if (tab !== "sketch" || sketchFixed) return;
-    if (targetId === sketchCase.correctTargetId) {
-      setSketchFeedback(`接对了！${sketchCase.successSummary}`);
-      onSketchFixed(true);
-      return;
+  useEffect(() => {
+    if (tab !== "oxygen") return;
+    const path = o2PathRef.current;
+    const trail = o2TrailRef.current;
+    const traveler = o2TravelerRef.current;
+    const body = o2BodyRef.current;
+    const caption = o2CaptionRef.current;
+    if (!path || !trail || !traveler || !body || !caption) return;
+    const total = typeof path.getTotalLength === "function" ? path.getTotalLength() : 0;
+    if (total > 0) {
+      trail.setAttribute("stroke-dasharray", String(total));
+      trail.setAttribute("stroke-dashoffset", String(total * (1 - o2ProgressRef.current)));
     }
-    const hint =
-      sketchCase.wrongFeedback[targetId] ??
-      `「${NODE_TARGETS.find((n) => n.id === targetId)?.label ?? targetId}」不是正确去向，建议点「去 3D 心脏核对」看清接口。`;
-    setSketchFeedback(hint);
+    caption.textContent = oxygenPhaseAt(o2ProgressRef.current).text;
+
+    let frame = 0;
+    let last = performance.now();
+    const tick = (now: number): void => {
+      const delta = Math.min(64, now - last);
+      last = now;
+      if (o2PlayingRef.current) {
+        o2ProgressRef.current =
+          (o2ProgressRef.current + (delta * o2SpeedRef.current) / OXYGEN_LAP_MS) % 1;
+      }
+      const progress = o2ProgressRef.current;
+      if (total > 0) {
+        const point = path.getPointAtLength(total * progress);
+        traveler.setAttribute(
+          "transform",
+          `translate(${point.x.toFixed(2)} ${point.y.toFixed(2)})`,
+        );
+        trail.setAttribute("stroke-dashoffset", String(total * (1 - progress)));
+      }
+      const phase = oxygenPhaseAt(progress);
+      if (caption.textContent !== phase.text) caption.textContent = phase.text;
+      const color = oxygenBloodColor(progress);
+      if (body.getAttribute("fill") !== color) body.setAttribute("fill", color);
+      frame = requestAnimationFrame(tick);
+    };
+    if (typeof requestAnimationFrame === "function") frame = requestAnimationFrame(tick);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [tab]);
+
+  function toggleOxygen(): void {
+    setO2Playing((playing) => {
+      o2PlayingRef.current = !playing;
+      return !playing;
+    });
   }
 
-  function resetSketch(nextCaseIndex: number): void {
-    onSketchCaseChange(nextCaseIndex);
-    onSketchFixed(false);
-    setSketchFeedback(null);
+  function restartOxygen(): void {
+    o2ProgressRef.current = 0;
+    o2PlayingRef.current = true;
+    setO2Playing(true);
+  }
+
+  function changeOxygenSpeed(value: number): void {
+    o2SpeedRef.current = value;
+    setO2Speed(value);
   }
 
   return (
@@ -349,29 +435,6 @@ export function CirculationDiagram2D({
             升主动脉
           </text>
 
-          {/* 改错图：把错误连线直接叠在清晰底图上 */}
-          {tab === "sketch" && sketchCase.id === "pv-to-la" && !sketchFixed && (
-            <path
-              d="M 470 84 C 390 92 300 120 216 164"
-              fill="none"
-              stroke="#f59e0b"
-              strokeWidth="3.5"
-              strokeDasharray="7 5"
-              markerEnd="url(#arrow-warn)"
-            />
-          )}
-
-          {tab === "sketch" && sketchCase.id === "rv-to-pa" && !sketchFixed && (
-            <path
-              d="M 260 276 C 340 310 430 306 500 276"
-              fill="none"
-              stroke="#f59e0b"
-              strokeWidth="3.5"
-              strokeDasharray="7 5"
-              markerEnd="url(#arrow-warn)"
-            />
-          )}
-
           {/* 二尖瓣反流：在左房与左室之间画一条逆向弧线 */}
           {regurgitation && (phaseId === "closing" || phaseId === "eject") && (
             <g className="svg-regurg">
@@ -460,187 +523,126 @@ export function CirculationDiagram2D({
               })()}
             </g>
           )}
+
+          {/* 氧气探险：一条同路闭环 + 会跑会变色的 O₂ 角色 */}
+          {tab === "oxygen" && (
+            <g className="svg-o2-layer">
+              <path
+                d={OXYGEN_LOOP_PATH}
+                fill="none"
+                stroke="rgb(255 255 255 / 10%)"
+                strokeWidth="7"
+                strokeLinecap="round"
+                strokeDasharray="2 12"
+              />
+              <path ref={o2PathRef} d={OXYGEN_LOOP_PATH} fill="none" stroke="none" />
+              <path
+                ref={o2TrailRef}
+                d={OXYGEN_LOOP_PATH}
+                fill="none"
+                stroke="#ffa07c"
+                strokeWidth="4.5"
+                strokeLinecap="round"
+                opacity="0.5"
+              />
+              <g
+                ref={o2TravelerRef}
+                role="img"
+                aria-label="氧气分子角色 O₂ 正沿血液循环路线前进"
+                transform="translate(290 388)"
+              >
+                <g transform="scale(1.35)">
+                  <ellipse cx="0" cy="18" rx="12" ry="4" fill="rgb(0 0 0 / 32%)" />
+                  <circle r="18" fill="#ff8a7a" opacity="0.16" />
+                  <circle
+                    ref={o2BodyRef}
+                    r="13"
+                    fill={deoxyColor}
+                    stroke="#ffffff"
+                    strokeWidth="2"
+                  />
+                  <ellipse cx="-4.4" cy="-2" rx="3.1" ry="3.8" fill="#ffffff" />
+                  <ellipse cx="4.4" cy="-2" rx="3.1" ry="3.8" fill="#ffffff" />
+                  <circle cx="-4" cy="-1.4" r="1.55" fill="#241118" />
+                  <circle cx="4.8" cy="-1.4" r="1.55" fill="#241118" />
+                  <circle cx="-3.4" cy="-2.5" r="0.55" fill="#ffffff" />
+                  <circle cx="5.4" cy="-2.5" r="0.55" fill="#ffffff" />
+                  <path
+                    d="M -3.4 5.2 Q 0 8.2 3.4 5.2"
+                    fill="none"
+                    stroke="#5b1620"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                  />
+                  <circle cx="-8.6" cy="3.4" r="1.9" fill="#ff9db0" opacity="0.55" />
+                  <circle cx="8.6" cy="3.4" r="1.9" fill="#ff9db0" opacity="0.55" />
+                  <g transform="translate(0 -27)">
+                    <rect
+                      x="-15"
+                      y="-9.5"
+                      width="30"
+                      height="15"
+                      rx="7.5"
+                      fill="rgb(9 13 22 / 92%)"
+                      stroke="#ffb4a2"
+                      strokeWidth="1"
+                    />
+                    <text x="0" y="2.6" textAnchor="middle" className="svg-o2-badge">
+                      O₂
+                    </text>
+                  </g>
+                </g>
+              </g>
+            </g>
+          )}
         </svg>
       </div>
 
-      {/* 模块 3：“血管连接辨析”交互面板：一根错线、一次点选 */}
-      {tab === "sketch" && (
-        <div className="diagram-game-panel" role="region" aria-label="血管连接辨析互动面板">
-          <div className="diagram-game-head">
-            <div>
-              <p className="diagram-card-eyebrow">
-                {sketchFixed ? "纠错完成" : "单步纠错 · 点选正确去向"}
-              </p>
-              <h3>{sketchCase.title}</h3>
-            </div>
-            <div className="diagram-case-switch">
-              {SKETCH_CASES.map((item, idx) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-pressed={idx === sketchCaseIndex}
-                  onClick={() => resetSketch(idx)}
-                >
-                  第 {idx + 1} 张
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {!sketchFixed ? (
-            <>
-              <p className="diagram-game-desc">{sketchCase.wrongDescription}</p>
-              <p className="diagram-game-hint">
-                黄色虚线就是接错的那一根。点图中的发光圆点，或直接点下面的目标。
-              </p>
-              <div className="diagram-node-pills" role="group" aria-label="选择正确连接目标">
-                {sketchChoices.map((choice) => (
-                  <button
-                    key={choice.id}
-                    type="button"
-                    className="diagram-pill"
-                    onClick={() => handleSketchNodePick(choice.id)}
-                  >
-                    接到 {choice.label}
-                  </button>
-                ))}
-              </div>
-              <div className="diagram-game-actions">
-                <button
-                  type="button"
-                  className="diagram-btn"
-                  onClick={() => onInspect3D(sketchCase.evidenceFocus, sketchCase.evidenceParts)}
-                >
-                  去 3D 心脏核对
-                </button>
-              </div>
-              {sketchFeedback && (
-                <p className="diagram-feedback" role="status">
-                  {sketchFeedback}
-                </p>
-              )}
-            </>
-          ) : (
-            <div className="diagram-sketch-success">
-              <p className="diagram-feedback is-ok" role="status">
-                接对了！{sketchCase.successSummary}
-              </p>
-              <div className="diagram-game-actions">
-                <button
-                  type="button"
-                  className="diagram-btn"
-                  onClick={() => onInspect3D(sketchCase.evidenceFocus, sketchCase.evidenceParts)}
-                >
-                  去 3D 看正确接口
-                </button>
-                <button
-                  type="button"
-                  className="diagram-btn is-accent"
-                  onClick={() => resetSketch((sketchCaseIndex + 1) % SKETCH_CASES.length)}
-                >
-                  换一张再练
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 模块 4：跟着一个氧分子走，三步操作 */}
+      {/* 氧气探险控制台：弧线图标 + 圆角速度条，胶囊按钮 */}
       {tab === "oxygen" && (
-        <div className="diagram-game-panel" role="region" aria-label="气体交换与氧运输互动面板">
-          <p className="diagram-card-eyebrow">跟着一个氧分子走</p>
-          <h3>从肺到小腿肌肉：O₂ 上车、下车，红细胞继续回心</h3>
-
-          <ol className="oxygen-steps">
-            <li className={`oxygen-step${oxygenLoaded ? " is-done" : ""}`}>
-              <div className="oxygen-step-head">
-                <span>1</span>
-                <h4>在肺：把 O₂ 装进红细胞</h4>
-              </div>
-              <p>肺泡里的 O₂ 穿过薄薄的呼吸膜，结合到红细胞的血红蛋白上。</p>
+        <div
+          className="diagram-game-panel oxygen-panel"
+          role="region"
+          aria-label="跟着氧气去探险互动面板"
+        >
+          <div className="oxygen-head">
+            <div>
+              <p className="diagram-card-eyebrow">氧气角色 · 闭环一圈</p>
+              <h3>跟着氧气去探险</h3>
+            </div>
+            <div className="oxygen-head-actions">
               <button
                 type="button"
                 className="diagram-btn is-accent"
-                aria-pressed={oxygenLoaded}
-                onClick={() => setOxygenLoaded(true)}
+                aria-pressed={o2Playing}
+                onClick={toggleOxygen}
               >
-                {oxygenLoaded ? "✓ O₂ 已上车（变成含氧较高的血）" : "把 O₂ 装进毛细血管红细胞"}
+                {o2Playing ? "⏸ 暂停探险" : "▶ 继续探险"}
               </button>
-            </li>
-
-            <li className={`oxygen-step${muscleOxygen ? " is-done" : ""}`}>
-              <div className="oxygen-step-head">
-                <span>2</span>
-                <h4>在组织：O₂ 在哪里下车？</h4>
-              </div>
-              <p>红细胞随血流到达小腿肌肉的毛细血管。氧分子应该去哪里？</p>
-              <div className="oxygen-btn-group">
-                <button
-                  type="button"
-                  aria-pressed={muscleOxygen === "muscle"}
-                  disabled={!oxygenLoaded}
-                  onClick={() => setMuscleOxygen("muscle")}
-                >
-                  穿过血管壁，进入肌肉细胞供能
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={muscleOxygen === "vein"}
-                  disabled={!oxygenLoaded}
-                  onClick={() => setMuscleOxygen("vein")}
-                >
-                  留在血管里，跟着血回右心房
-                </button>
-              </div>
-              {muscleOxygen && (
-                <p
-                  className={`diagram-feedback${muscleOxygen === "muscle" ? " is-ok" : ""}`}
-                  role="status"
-                >
-                  {muscleOxygen === "muscle"
-                    ? "对了：O₂ 扩散进肌肉细胞，参与细胞呼吸供能。"
-                    : "再想一步：O₂ 的任务是在组织里交给细胞，不会原样坐回心脏。"}
-                </p>
-              )}
-            </li>
-
-            <li className={`oxygen-step${muscleRbc ? " is-done" : ""}`}>
-              <div className="oxygen-step-head">
-                <span>3</span>
-                <h4>红细胞和 CO₂：接下来去哪？</h4>
-              </div>
-              <p>卸下 O₂、带上 CO₂ 的红细胞，本身要往哪里走？</p>
-              <div className="oxygen-btn-group">
-                <button
-                  type="button"
-                  aria-pressed={muscleRbc === "vein"}
-                  disabled={!muscleOxygen}
-                  onClick={() => setMuscleRbc("vein")}
-                >
-                  留在血管，经腔静脉回右心房
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={muscleRbc === "muscle"}
-                  disabled={!muscleOxygen}
-                  onClick={() => setMuscleRbc("muscle")}
-                >
-                  钻出血管，住进肌肉细胞
-                </button>
-              </div>
-              {muscleRbc && (
-                <p
-                  className={`diagram-feedback${muscleCheck.correct ? " is-ok" : ""}`}
-                  role="status"
-                >
-                  {muscleCheck.correct
-                    ? "完整走通一圈：O₂ 进肌肉供能；红细胞带着 CO₂ 经上/下腔静脉回到右心房。"
-                    : "红细胞是运输工具，完成任务后仍留在血管里回心。"}
-                </p>
-              )}
-            </li>
-          </ol>
+              <button type="button" className="diagram-btn" onClick={restartOxygen}>
+                ↺ 重新出发
+              </button>
+            </div>
+          </div>
+          <p className="oxygen-caption" role="status" ref={o2CaptionRef} />
+          <div className="oxygen-controls">
+            <label className="oxygen-speed">
+              <span>探险速度</span>
+              <input
+                type="range"
+                min={0.5}
+                max={3}
+                step={0.5}
+                value={o2Speed}
+                aria-label="氧气探险速度"
+                onChange={(event) => changeOxygenSpeed(Number(event.target.value))}
+              />
+              <output>{o2Speed}×</output>
+            </label>
+            <p className="oxygen-tip">
+              蓝色 = 含氧较低，鲜红 = 含氧较高；O₂ 在肺泡装上，在肌肉卸下。
+            </p>
+          </div>
         </div>
       )}
     </div>

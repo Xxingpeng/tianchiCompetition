@@ -1,6 +1,6 @@
 import type { SceneFocus } from "./heartScene";
 
-export type CirculationTab = "heartbeat" | "rbc" | "sketch" | "oxygen";
+export type CirculationTab = "heartbeat" | "rbc" | "oxygen";
 
 export type BloodState = "deoxy" | "oxygenating" | "oxy" | "deoxygenating";
 
@@ -175,105 +175,6 @@ export const RBC_STATIONS: readonly RbcStation[] = [
 export function nextStationIndex(index: number, delta: 1 | -1): number {
   const len = RBC_STATIONS.length;
   return (((index + delta) % len) + len) % len;
-}
-
-export interface SketchCase {
-  id: string;
-  title: string;
-  wrongDescription: string;
-  fromLabel: string;
-  wrongTargetId: string;
-  wrongTargetLabel: string;
-  correctTargetId: string;
-  correctTargetLabel: string;
-  evidencePrompt: string;
-  evidenceFocus: SceneFocus;
-  evidenceParts: readonly string[];
-  wrongFeedback: Record<string, string>;
-  successSummary: string;
-}
-
-export const SKETCH_CASES: readonly SketchCase[] = [
-  {
-    id: "pv-to-la",
-    title: "连接辨析 #1：肺静脉汇入哪个心房？",
-    wrongDescription: "待纠错示意图：「肺泡毛细血管网 → 肺静脉 ⇢ ❌ 右心房」",
-    fromLabel: "肺静脉",
-    wrongTargetId: "ra",
-    wrongTargetLabel: "右心房",
-    correctTargetId: "la",
-    correctTargetLabel: "左心房",
-    evidencePrompt: "提示：点「🔍 去 3D 心脏核对」，转动心脏观察背侧 4 条肺静脉的真实汇入口。",
-    evidenceFocus: "left",
-    evidenceParts: [
-      "la",
-      "pv-left-superior",
-      "pv-right-superior",
-      "pv-left-inferior",
-      "pv-right-inferior",
-    ],
-    wrongFeedback: {
-      ra: "右心房接收的是上/下腔静脉送回的体循环含氧较低的血，肺静脉不汇入此处。",
-      rv: "右心室出口为肺动脉干，不接收肺静脉回流。",
-      lv: "肺静脉先汇入左心房，再经二尖瓣流入左心室，不会直接跨过心房。",
-    },
-    successSummary: "修正正确：左右共 4 条肺静脉开口于左心房后壁，将含氧较高的血液送回左心。",
-  },
-  {
-    id: "rv-to-pa",
-    title: "连接辨析 #2：右心室射出的血液进入哪条大血管？",
-    wrongDescription: "待纠错示意图：「右心室 ⇢ ❌ 升主动脉」",
-    fromLabel: "右心室",
-    wrongTargetId: "aorta",
-    wrongTargetLabel: "升主动脉",
-    correctTargetId: "pa",
-    correctTargetLabel: "肺动脉干",
-    evidencePrompt: "提示：点「🔍 去 3D 心脏核对」，观察右心室向前上方延续出的肺动脉干。",
-    evidenceFocus: "right",
-    evidenceParts: ["rv", "pulmonary-trunk", "aorta"],
-    wrongFeedback: {
-      aorta: "升主动脉起自左心室，负责向全身输送高氧血；右心室射血进入肺循环。",
-      pv: "肺静脉是回流进左心房的静脉血管，不从右心室发出。",
-      ra: "右心室与右心房之间有三尖瓣单向阻隔，正常收缩时不会逆流回右心房。",
-    },
-    successSummary: "修正正确：右心室经肺动脉瓣将含氧较低的血液泵入肺动脉干前往肺部。",
-  },
-];
-
-export type MuscleTarget = "muscle" | "vein";
-
-export function checkMuscleSplit(
-  oxygenTarget: MuscleTarget | null,
-  rbcTarget: MuscleTarget | null,
-): { complete: boolean; correct: boolean; message: string } {
-  if (!oxygenTarget || !rbcTarget) {
-    return {
-      complete: false,
-      correct: false,
-      message: "请为 O₂ 和脱氧后的红细胞分别选择去向。",
-    };
-  }
-  if (oxygenTarget === "muscle" && rbcTarget === "vein") {
-    return {
-      complete: true,
-      correct: true,
-      message:
-        "完全正确！O₂ 穿过毛细血管壁进入小腿肌肉细胞供能；红细胞只是“运输车”，卸下 O₂、带上部分 CO₂ 后留在血管内经下腔静脉流回右心房。",
-    };
-  }
-  if (oxygenTarget === "vein") {
-    return {
-      complete: true,
-      correct: false,
-      message:
-        "如果 O₂ 不离开毛细血管进入肌肉，小腿肌肉细胞就得不到呼吸供能！试着把 O₂ 送进肌肉细胞。",
-    };
-  }
-  return {
-    complete: true,
-    correct: false,
-    message: "正常情况下红细胞太大，不会钻出完整血管进入肌肉细胞，它会继续留在血管里回流右心房。",
-  };
 }
 
 export type QuizSource =

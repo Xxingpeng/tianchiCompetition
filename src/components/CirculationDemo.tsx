@@ -47,8 +47,7 @@ const VIEWS: readonly SceneFocus[] = ["overview", "left", "right"];
 const TABS: readonly { id: CirculationTab; label: string; badge: string }[] = [
   { id: "heartbeat", label: "心动周期演示", badge: "五期搏动" },
   { id: "rbc", label: "双循环路径追踪", badge: "12 站闭环" },
-  { id: "sketch", label: "血管连接辨析", badge: "拓扑纠错" },
-  { id: "oxygen", label: "气体交换与氧运输", badge: "肺泡与组织" },
+  { id: "oxygen", label: "跟着氧气去探险", badge: "肺泡与组织" },
 ];
 
 // 12 个微观站点聚成 4 段人话路线，底部只保留 4 个跳转入口，避免一屏 12 个按钮。
@@ -63,7 +62,7 @@ function prefersReducedMotion(): boolean {
   return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
 }
 
-/** 全屏血液循环演示：双时间尺度解耦 + 2D/3D 实时联动 + 无 WebGL 自动接管 + 教学闯关。 */
+/** 全屏血液循环演示：双时间尺度解耦 + 2D/3D 实时联动 + 无 WebGL 自动接管 + 氧气探险。 */
 export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
@@ -84,9 +83,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
 
   // 模式 B：红细胞 12 站路线
   const [stationIndex, setStationIndex] = useState(0);
-  // 玩法 1：给同桌改张图
-  const [sketchCaseIndex, setSketchCaseIndex] = useState(0);
-  const [sketchFixed, setSketchFixed] = useState(false);
   const [inspectParts, setInspectParts] = useState<readonly string[]>([]);
   // 二尖瓣反流实验
   const [regurgitation, setRegurgitation] = useState(false);
@@ -94,7 +90,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
   const [regurgChoice, setRegurgChoice] = useState<string | null>(null);
   const regurgModalRef = useRef<HTMLDivElement>(null);
   const [copyCollapsed, setCopyCollapsed] = useState(false);
-  // 中窄屏下在 2D 主导模式（rbc/sketch/oxygen）默认先突出 2D 互动区，点「去 3D 核对」或开关再展开 3D 对照。
+  // 中窄屏下在 2D 主导模式（rbc/oxygen）默认先突出 2D 互动区，点开关再展开 3D 对照。
   const [narrow3DOpen, setNarrow3DOpen] = useState(false);
 
   useModalA11y(regurgModalRef, regurgPromptOpen, () => setRegurgPromptOpen(false));
@@ -195,13 +191,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
     }
   }
 
-  function handleInspect3D(targetFocus: SceneFocus, parts: readonly string[]): void {
-    setFocus(targetFocus);
-    setOpen((current) => Math.max(current, 0.78));
-    setInspectParts(parts);
-    setNarrow3DOpen(true);
-  }
-
   function handleTabSwitch(nextTab: CirculationTab): void {
     setTab(nextTab);
     setNarrow3DOpen(false);
@@ -211,8 +200,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
         setFocus(station.sceneFocus);
         setInspectParts(station.highlightParts);
       }
-    } else if (nextTab === "sketch") {
-      setInspectParts([]);
     } else {
       setInspectParts([]);
     }
@@ -251,7 +238,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
     0,
   );
   const isSplitWith2D = supported && tab !== "heartbeat";
-  const isGameTab = tab === "sketch" || tab === "oxygen";
+  const isGameTab = tab === "oxygen";
   const showToolbar = tab === "heartbeat" || narrow3DOpen;
 
   return (
@@ -361,11 +348,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                     stationIndex={stationIndex}
                     onSelectStation={selectStation}
                     regurgitation={regurgitation}
-                    sketchCaseIndex={sketchCaseIndex}
-                    onSketchCaseChange={setSketchCaseIndex}
-                    sketchFixed={sketchFixed}
-                    onSketchFixed={setSketchFixed}
-                    onInspect3D={handleInspect3D}
                   />
                 </div>
               )}
@@ -400,7 +382,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
             <div className="circ-2d-takeover">
               <p role="status" className="circ-webgl-banner">
                 当前浏览器不支持 WebGL，3D 视图已自动切换为可独立运行的 2D
-                双循环交互图；所有播放、步进与改图闯关均可正常使用。
+                双循环交互图；所有播放、步进与氧气探险均可正常使用。
               </p>
               <CirculationDiagram2D
                 tab={tab}
@@ -409,16 +391,11 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                 stationIndex={stationIndex}
                 onSelectStation={selectStation}
                 regurgitation={regurgitation}
-                sketchCaseIndex={sketchCaseIndex}
-                onSketchCaseChange={setSketchCaseIndex}
-                sketchFixed={sketchFixed}
-                onSketchFixed={setSketchFixed}
-                onInspect3D={handleInspect3D}
               />
             </div>
           )}
           <figcaption className="visually-hidden">
-            血液循环交互演示：蓝色表示含氧较低的血，鲜红表示含氧较高的血；包含“心动周期演示”、“双循环路径追踪”、“血管连接辨析”与“气体交换与氧运输”四大模块。
+            血液循环交互演示：蓝色表示含氧较低的血，鲜红表示含氧较高的血；包含“心动周期演示”、“双循环路径追踪”与“跟着氧气去探险”三大模块。
           </figcaption>
           <div className="circ-legend" title="蓝色为教学示意，真实静脉血呈暗红色">
             <span>
@@ -432,7 +409,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
           </div>
         </figure>
 
-        {/* 有 WebGL 时，除心跳模式显示紧凑 2D 联动小窗外，其余三大模式展开 2D 交互主面板 */}
+        {/* 有 WebGL 时，除心跳模式显示紧凑 2D 联动小窗外，其余两大模式展开 2D 交互主面板 */}
         {supported && (
           <aside
             className={`circ-2d-dock${isSplitWith2D ? " is-wide" : " is-mini"}`}
@@ -445,11 +422,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
               stationIndex={stationIndex}
               onSelectStation={selectStation}
               regurgitation={regurgitation}
-              sketchCaseIndex={sketchCaseIndex}
-              onSketchCaseChange={setSketchCaseIndex}
-              sketchFixed={sketchFixed}
-              onSketchFixed={setSketchFixed}
-              onInspect3D={handleInspect3D}
               compact={!isSplitWith2D}
             />
           </aside>
@@ -574,7 +546,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
           </div>
         )}
 
-        {/* 精简解说卡：改错图与追氧气模式聚焦任务本身，不再叠加心动周期文字块 */}
+        {/* 精简解说卡：氧气探险模式聚焦动画本身，不再叠加心动周期文字块 */}
         {!isGameTab && (
           <div className={`circ-copy${copyCollapsed ? " is-collapsed" : ""}`} id="circ-copy">
             {tab === "rbc" ? (
@@ -670,7 +642,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
         )}
       </div>
 
-      {/* 底部播放控制条仅在时间轴模式（看一次心跳 / 跟红细胞走一圈）显示；闯关模式把全部竖向空间留给互动区 */}
+      {/* 底部播放控制条仅在时间轴模式（看一次心跳 / 跟红细胞走一圈）显示；氧气探险把全部竖向空间留给互动区 */}
       {!isGameTab && (
         <footer className="circ-foot">
           <div className="circ-timeline">

@@ -12,6 +12,11 @@ function mockFetch(body: unknown, status = 200): void {
   );
 }
 
+async function openIndex(): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole("button", { name: "心脏导航" }));
+  return screen.getByRole("navigation", { name: "结构索引" });
+}
+
 afterEach(() => {
   cleanup();
 });
@@ -20,7 +25,7 @@ describe("页面骨架", () => {
   it("索引直接列出结构编号与中英文名", async () => {
     mockFetch(catalog());
     render(<App />);
-    const placard = await screen.findByRole("complementary", { name: /结构索引/ });
+    const placard = await openIndex();
     expect(within(placard).getByText("左心室")).toBeInTheDocument();
     expect(within(placard).getByText("Left ventricle")).toBeInTheDocument();
     expect(within(placard).getByText("心肌")).toBeInTheDocument();
@@ -36,7 +41,7 @@ describe("页面骨架", () => {
   it("在顶部横线输入编号即可选中对应结构", async () => {
     mockFetch(catalog());
     render(<App />);
-    const placard = await screen.findByRole("complementary", { name: /结构索引/ });
+    const placard = await openIndex();
     const searchbox = within(placard).getByRole("searchbox", { name: /按编号或名称查找结构/ });
     fireEvent.change(searchbox, { target: { value: "3" } });
     expect(await screen.findByRole("heading", { name: "左心室" })).toBeInTheDocument();
@@ -50,7 +55,7 @@ describe("页面骨架", () => {
   it("在顶部横线输入中文名或英文名也能选中结构", async () => {
     mockFetch(catalog());
     render(<App />);
-    const placard = await screen.findByRole("complementary", { name: /结构索引/ });
+    const placard = await openIndex();
     const searchbox = within(placard).getByRole("searchbox", { name: /按编号或名称查找结构/ });
     fireEvent.change(searchbox, { target: { value: "心肌" } });
     expect(await screen.findByRole("heading", { name: "心肌" })).toBeInTheDocument();
@@ -66,7 +71,7 @@ describe("页面骨架", () => {
     expect(screen.queryByRole("heading", { name: "心肌" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "最密层切面预览" })).toBeNull();
 
-    const placard = screen.getByRole("complementary", { name: /结构索引/ });
+    const placard = await openIndex();
     fireEvent.click(within(placard).getByRole("button", { name: /心肌/ }));
 
     expect(await screen.findByRole("heading", { name: "心肌" })).toBeInTheDocument();
@@ -88,7 +93,7 @@ describe("页面骨架", () => {
   it("信息卡置顶血流上下游导航可点击切换结构，几何参数折叠到页脚", async () => {
     mockFetch(shippedCatalog);
     render(<App />);
-    const placard = await screen.findByRole("complementary", { name: /结构索引/ });
+    const placard = await openIndex();
     fireEvent.click(within(placard).getByRole("button", { name: /左心室/ }));
 
     const nav = await screen.findByLabelText("血流上下游导航");
@@ -108,7 +113,7 @@ describe("页面骨架", () => {
     window.localStorage.removeItem("anatomy-sketch-color-theme");
     mockFetch(shippedCatalog);
     render(<App />);
-    const placard = await screen.findByRole("complementary", { name: /结构索引/ });
+    const placard = await openIndex();
     const themeBtn = within(placard).getByRole("button", { name: "写实色" });
     expect(themeBtn).toHaveAttribute("aria-pressed", "true");
     expect(within(placard).getByRole("button", { name: /肺静脉/ })).toHaveStyle({
@@ -145,7 +150,7 @@ describe("页面骨架", () => {
       }),
     );
     render(<App />);
-    const placard = await screen.findByRole("complementary", { name: /结构索引/ });
+    const placard = await openIndex();
     expect(within(placard).getByText(attribution)).toBeInTheDocument();
     const footer = screen.getByRole("contentinfo");
     expect(footer).not.toHaveTextContent("BodyParts3D");
@@ -161,7 +166,7 @@ describe("页面骨架", () => {
   it("未纳入的结构如实显示原因", async () => {
     mockFetch(catalog({ excluded: [{ id: "pv", reason: "OBJ 缺失" }] }));
     render(<App />);
-    await screen.findByRole("complementary", { name: /结构索引/ });
+    await openIndex();
     expect(screen.getByText(/未纳入：pv（OBJ 缺失）/)).toBeInTheDocument();
   });
 });

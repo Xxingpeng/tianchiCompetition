@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import {
   MASCOT_QUIZ_BANK,
   pickQuizQuestions,
+  type CirculationTab,
   type QuizQuestion,
   type QuizSource,
 } from "../data/circulationLoop";
@@ -12,7 +13,7 @@ const QUIZ_COUNT = 3;
 
 interface Props {
   onClose: () => void;
-  onLaunchCirculation: (tab: "heartbeat" | "rbc" | "sketch" | "oxygen") => void;
+  onLaunchCirculation: (tab: CirculationTab) => void;
   onOpenSource?: (source: QuizSource) => void;
   onAskAssistant?: (text: string) => void;
   initialQuestions?: readonly QuizQuestion[];
