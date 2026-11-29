@@ -75,9 +75,9 @@ interface SceneApi {
 const MAX_BUFFER = 2048;
 const NO_WEBGL = "当前环境不支持 WebGL，整体 3D 视图已停用。";
 const HOME_FOV = 35;
-// 8 顶点包围盒占净空白区约 74%–75%，折算心尖与血管收窄后的实际视觉轮廓恰好占空白区 ~70%。
-const HOME_SAFE_FILL = 0.74;
-const HOME_DETAIL_FILL = 0.75;
+// 8 顶点包围盒占净空白区约 66%–70%，折算心尖与血管收窄后的实际视觉轮廓更接近首屏舒适尺寸。
+const HOME_SAFE_FILL = 0.66;
+const HOME_DETAIL_FILL = 0.7;
 const HOME_AZIMUTH = (7 * Math.PI) / 180;
 const SPOT_INTENSITY = 2.85;
 const SPOT_AMBIENT = 0.82;
@@ -395,9 +395,16 @@ export function HeartModel({
       const width = Math.max(1, hostNode.clientWidth);
       const height = Math.max(1, hostNode.clientHeight);
       const framing = computeStageFraming(width, height, measureSafeRect(hostNode));
+      // 首页没有详情/助手时，取景以整页中心为准而不是“左栏右侧剩余区”的中心；
+      // 有面板时仍退回安全区中心，避免心脏钻到面板下面。
+      const panelOpen = [".detail-panel", ".assistant-panel"].some((selector) => {
+        const node = document.querySelector(selector);
+        return node instanceof HTMLElement && node.getBoundingClientRect().width > 0;
+      });
+      const offsetX = panelOpen ? framing.offsetX : 0;
       camera.aspect = width / height;
-      if (Math.abs(framing.offsetX) > 1 || Math.abs(framing.offsetY) > 1) {
-        camera.setViewOffset(width, height, framing.offsetX, framing.offsetY, width, height);
+      if (Math.abs(offsetX) > 1 || Math.abs(framing.offsetY) > 1) {
+        camera.setViewOffset(width, height, offsetX, framing.offsetY, width, height);
       } else {
         camera.clearViewOffset();
       }

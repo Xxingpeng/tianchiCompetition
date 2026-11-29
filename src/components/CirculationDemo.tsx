@@ -51,6 +51,14 @@ const TABS: readonly { id: CirculationTab; label: string; badge: string }[] = [
   { id: "oxygen", label: "气体交换与氧运输", badge: "肺泡与组织" },
 ];
 
+// 12 个微观站点聚成 4 段人话路线，底部只保留 4 个跳转入口，避免一屏 12 个按钮。
+const RBC_LEGS: readonly { label: string; start: number }[] = [
+  { label: "回心入肺", start: 0 },
+  { label: "肺内换气", start: 5 },
+  { label: "回心入体", start: 6 },
+  { label: "全身供氧", start: 10 },
+];
+
 function prefersReducedMotion(): boolean {
   return Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
 }
@@ -67,7 +75,8 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
   const [phaseId, setPhaseId] = useState<ChamberPhaseId>("fill");
   const [playing, setPlaying] = useState(() => !prefersReducedMotion());
   const [speed, setSpeed] = useState<number>(1);
-  const [open, setOpen] = useState(() => (initialTab === "sketch" ? 0.78 : 0));
+  // 进入演示先把前壁剖开，第一眼就能看到四腔、瓣膜和血流，而不是一颗闭合的心脏外壳。
+  const [open, setOpen] = useState(() => (initialTab === "sketch" ? 0.78 : 0.86));
   const [focus, setFocus] = useState<SceneFocus>("overview");
   const [seek, setSeek] = useState({ ms: 0, token: 0 });
   const [restartToken, setRestartToken] = useState(0);
@@ -238,6 +247,10 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
   const focusCopy = FOCUS_COPY[focus];
   const activeStation = RBC_STATIONS[stationIndex] ?? RBC_STATIONS[0]!;
   const nextStation = RBC_STATIONS[nextStationIndex(stationIndex, 1)] ?? RBC_STATIONS[0]!;
+  const activeLeg = RBC_LEGS.reduce(
+    (last, leg, idx) => (stationIndex >= leg.start ? idx : last),
+    0,
+  );
   const isSplitWith2D = supported && tab !== "heartbeat";
   const isGameTab = tab === "sketch" || tab === "oxygen";
   const showToolbar = tab === "heartbeat" || narrow3DOpen;
@@ -292,6 +305,16 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                 {narrow3DOpen ? "收起 3D" : "🧊 3D 对照"}
               </button>
             )}
+            {supported && (
+              <button
+                type="button"
+                className={`circ-cut-toggle${open > 0.6 ? " is-open" : ""}`}
+                aria-pressed={open > 0.6}
+                onClick={toggleCut}
+              >
+                {open > 0.6 ? "合上心脏" : "剖开四腔 · 看血流"}
+              </button>
+            )}
             <button
               ref={closeRef}
               type="button"
@@ -304,7 +327,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
         </div>
 
         <nav className="circ-tabs" role="tablist" aria-label="血液循环学习模式">
-          {TABS.map((item) => (
+          {TABS.map((item, tabIndex) => (
             <button
               key={item.id}
               type="button"
@@ -313,6 +336,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
               className={`circ-tab${tab === item.id ? " is-active" : ""}`}
               onClick={() => handleTabSwitch(item.id)}
             >
+              <span className="circ-tab-index">{String(tabIndex + 1).padStart(2, "0")}</span>
               <span>{item.label}</span>
               <small>{item.badge}</small>
             </button>
@@ -440,8 +464,12 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
 
         {/* 工具栏：心跳模式常驻；2D 互动模式下仅桌面端或手动展开 3D 对照时显示 */}
         <div className={`hc-toolbar${showToolbar ? "" : " is-desktop-only"}`}>
+          <p className="hc-toolbar-title">
+            <span>示教控制</span>
+            <strong>剖开与视角</strong>
+          </p>
           <div className="hc-toolbar-row">
-            <span className="hc-toolbar-label">视角</span>
+            <span className="hc-toolbar-label">看哪里</span>
             <div className="hc-focus" role="group" aria-label="观察视角">
               {VIEWS.map((id) => (
                 <button
@@ -454,11 +482,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                 </button>
               ))}
             </div>
-            {supported && (
-              <button type="button" className="hc-cut-btn" onClick={toggleCut}>
-                {open > 0.6 ? "合上心脏" : "打开心脏"}
-              </button>
-            )}
             {tab === "heartbeat" && (
               <button
                 type="button"
@@ -473,7 +496,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
 
           {supported && (
             <label className="hc-knife">
-              <span className="hc-toolbar-label">剖面刀</span>
+              <span className="hc-toolbar-label">切口深度</span>
               <input
                 type="range"
                 min={0}
@@ -481,7 +504,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                 step={1}
                 value={openPercent}
                 onChange={(event) => setOpen(Number(event.target.value) / 100)}
-                aria-label="剖面刀：从心脏前壁向后切开"
+                aria-label="切口深度：从心脏前壁向后剖开"
                 aria-valuetext={openPercent === 0 ? "合上" : `已切开 ${openPercent}%`}
               />
               <span className="hc-knife-value">
@@ -492,7 +515,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
 
           <p className="hc-toolbar-hint">
             {supported
-              ? "左键旋转 · 右键平移 · 滚轮缩放 · 拖动剖面刀切开心腔"
+              ? "拖动切口深度滑杆 · 左键旋转 · 右键平移 · 滚轮缩放"
               : "2D 拓扑视图模式 · 点击站点或按钮互动"}
           </p>
         </div>
@@ -648,7 +671,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                     </p>
                     {supported && openPercent < 30 && (
                       <p className="hc-cut-hint">
-                        拖动「剖面刀」从前壁向后切开，就能看到四腔、瓣膜和心腔里的血流。
+                        点右上角「剖开四腔」或拖动切口深度滑杆，就能看到四腔、瓣膜和心腔里的血流。
                       </p>
                     )}
                   </>
@@ -662,41 +685,47 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
       {/* 底部播放控制条仅在时间轴模式（看一次心跳 / 跟红细胞走一圈）显示；闯关模式把全部竖向空间留给互动区 */}
       {!isGameTab && (
         <footer className="circ-foot">
-          {tab === "rbc" ? (
-            <ol className="circ-steps circ-steps-rbc">
-              {RBC_STATIONS.map((station, idx) => {
-                const isNextHidden =
-                  classroomMode && !revealed && idx === nextStationIndex(stationIndex, 1);
-                return (
-                  <li key={station.id}>
+          <div className="circ-timeline">
+            <div className="circ-timeline-head">
+              <p>{tab === "rbc" ? "红细胞路线图" : "心动周期时间轴"}</p>
+              <small>
+                {tab === "rbc"
+                  ? `第 ${activeStation.stepNumber} / ${RBC_STATIONS.length} 站 · 点下方分段跳转`
+                  : `第 ${phaseIndex + 1} / ${CHAMBER_PHASES.length} 期 · ${phase.label} · 点任意一期跳转`}
+              </small>
+            </div>
+            {tab === "rbc" ? (
+              <ol className="circ-steps circ-steps-rbc">
+                {RBC_LEGS.map((leg, idx) => (
+                  <li key={leg.label}>
                     <button
                       type="button"
-                      aria-current={idx === stationIndex ? "step" : undefined}
-                      onClick={() => selectStation(idx)}
+                      aria-current={idx === activeLeg ? "step" : undefined}
+                      onClick={() => selectStation(leg.start)}
                     >
-                      <span>{String(station.stepNumber).padStart(2, "0")}</span>
-                      {isNextHidden ? "？" : station.name}
+                      <span>{String(idx + 1).padStart(2, "0")}</span>
+                      {leg.label}
                     </button>
                   </li>
-                );
-              })}
-            </ol>
-          ) : (
-            <ol className="circ-steps">
-              {CHAMBER_PHASES.map((item, index) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    aria-current={item.id === phaseId ? "step" : undefined}
-                    onClick={() => seekTo(index)}
-                  >
-                    <span>{String(index + 1).padStart(2, "0")}</span>
-                    {CHAMBER_PHASE_TEXT[item.id].label}
-                  </button>
-                </li>
-              ))}
-            </ol>
-          )}
+                ))}
+              </ol>
+            ) : (
+              <ol className="circ-steps">
+                {CHAMBER_PHASES.map((item, index) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      aria-current={item.id === phaseId ? "step" : undefined}
+                      onClick={() => seekTo(index)}
+                    >
+                      <span>{String(index + 1).padStart(2, "0")}</span>
+                      {CHAMBER_PHASE_TEXT[item.id].label}
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
 
           <div className="circ-controls">
             {tab === "rbc" && (

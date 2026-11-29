@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../App";
 import { CirculationDemo } from "../components/CirculationDemo";
 import { QuizModal } from "../components/QuizModal";
+import { MASCOT_QUIZ_BANK, pickQuizQuestions } from "../data/circulationLoop";
 import * as webgl from "../data/webgl";
 import { shippedCatalog } from "./fixtures";
 
@@ -13,7 +14,7 @@ afterEach(() => {
 });
 
 describe("CirculationDemo", () => {
-  it("无 WebGL 时自动由 2D SVG 双循环图接管并隐藏剖面刀，可暂停重播与 Esc 关闭", async () => {
+  it("无 WebGL 时自动由 2D SVG 双循环图接管并隐藏切口滑杆，可暂停重播与 Esc 关闭", async () => {
     const onClose = vi.fn();
     const user = userEvent.setup();
     render(<CirculationDemo onClose={onClose} />);
@@ -24,7 +25,7 @@ describe("CirculationDemo", () => {
     expect(
       screen.getByRole("group", { name: "人体肺循环与体循环 2D 拓扑交互图" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("slider", { name: /剖面刀/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("slider", { name: /切口深度/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "暂停" }));
     expect(screen.getByRole("button", { name: "播放" })).toBeInTheDocument();
@@ -56,15 +57,15 @@ describe("CirculationDemo", () => {
     expect(screen.getByText("房室瓣 关闭")).toBeInTheDocument();
   });
 
-  it("有 WebGL 时剖面刀与视角切换会更新说明，查看左心时自动打开剖面", async () => {
+  it("有 WebGL 时切口深度与视角切换会更新说明，查看左心时自动打开剖面", async () => {
     vi.spyOn(webgl, "hasWebGL").mockReturnValueOnce(true).mockReturnValue(false);
     const user = userEvent.setup();
     render(<CirculationDemo onClose={() => undefined} />);
 
-    const knife = screen.getByRole("slider", { name: /剖面刀/ });
+    const knife = screen.getByRole("slider", { name: /切口深度/ });
     fireEvent.change(knife, { target: { value: "70" } });
     expect(screen.getByText("70%")).toBeInTheDocument();
-    expect(screen.queryByText(/拖动「剖面刀」/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/拖动「切口深度」/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "合上心脏" }));
     expect(screen.getByText("合上", { selector: ".hc-knife-value" })).toBeInTheDocument();
@@ -80,12 +81,12 @@ describe("CirculationDemo", () => {
     const consoleErr = vi.spyOn(console, "error").mockImplementation(() => undefined);
     render(<CirculationDemo onClose={() => undefined} />);
 
-    // jsdom 中 WebGLRenderer 构造抛错后，HeartScene 通过 try/catch 回调自动切回全屏 2D 兜底图并隐藏剖面刀
+    // jsdom 中 WebGLRenderer 构造抛错后，HeartScene 通过 try/catch 回调自动切回全屏 2D 兜底图并隐藏切口滑杆
     expect(await screen.findByText(/当前浏览器不支持 WebGL/)).toBeInTheDocument();
     expect(
       screen.getByRole("group", { name: "人体肺循环与体循环 2D 拓扑交互图" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("slider", { name: /剖面刀/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("slider", { name: /切口深度/ })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "心脏怎样把血泵向全身" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /关闭演示/ })).toBeInTheDocument();
     consoleErr.mockRestore();
@@ -108,26 +109,19 @@ describe("CirculationDemo", () => {
     expect(screen.getByText(/答案揭晓：下一站是/)).toBeInTheDocument();
   });
 
-  it("血管连接辨析完成步骤一纠错与步骤二无色拓扑血氧判读", async () => {
+  it("血管连接辨析一步纠错：接对后给出正确解剖结论并可换图", async () => {
     const user = userEvent.setup();
     render(<CirculationDemo onClose={() => undefined} initialTab="sketch" />);
 
     expect(
       screen.getByText(/待纠错示意图：「肺泡毛细血管网 → 肺静脉 ⇢ ❌ 右心房」/),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /拆下「肺静脉」错误连线/ }));
     await user.click(screen.getByRole("button", { name: "接到 左心房" }));
 
-    expect(screen.getByText(/步骤二 · 无色拓扑血氧判读/)).toBeInTheDocument();
-    // 依次将 4 段血管标记为正确的含氧状态
-    await user.click(screen.getByRole("button", { name: /肺动脉干/ }));
-    await user.click(screen.getByRole("button", { name: /肺动脉干/ })); // deoxy
-    await user.click(screen.getByRole("button", { name: /肺静脉（肺 → 左心房）/ })); // oxy
-    await user.click(screen.getByRole("button", { name: /升主动脉/ })); // oxy
-    await user.click(screen.getByRole("button", { name: /上\/下腔静脉/ }));
-    await user.click(screen.getByRole("button", { name: /上\/下腔静脉/ })); // deoxy
-
-    expect(screen.getByText(/全部判断正确（4\/4）/)).toBeInTheDocument();
+    expect(screen.getByText(/接对了！/)).toBeInTheDocument();
+    expect(screen.getByText(/左右共 4 条肺静脉开口于左心房后壁/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "换一张再练" }));
+    expect(screen.getByText(/待纠错示意图：「右心室 ⇢ ❌ 升主动脉」/)).toBeInTheDocument();
   });
 
   it("气体交换与氧运输分流交互与二尖瓣关闭不全实验猜想", async () => {
@@ -142,9 +136,9 @@ describe("CirculationDemo", () => {
 
     await user.click(screen.getByRole("tab", { name: /气体交换与氧运输/ }));
     await user.click(screen.getByRole("button", { name: /把 O₂ 装进毛细血管红细胞/ }));
-    await user.click(screen.getByRole("button", { name: "进入小腿肌肉细胞供能" }));
-    await user.click(screen.getByRole("button", { name: "留在血管经腔静脉回右心房" }));
-    expect(screen.getByText(/完全正确！O₂ 穿过毛细血管壁进入小腿肌肉细胞供能/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "穿过血管壁，进入肌肉细胞供能" }));
+    await user.click(screen.getByRole("button", { name: "留在血管，经腔静脉回右心房" }));
+    expect(screen.getByText(/完整走通一圈/)).toBeInTheDocument();
   });
 
   it("反流猜想弹窗是真正的模态层：焦点进入弹窗，Esc 只关闭弹窗而不退出演示", async () => {
@@ -184,7 +178,13 @@ describe("小心科学闯关弹窗", () => {
     const onClose = vi.fn();
     const onLaunch = vi.fn();
     const user = userEvent.setup();
-    render(<QuizModal onClose={onClose} onLaunchCirculation={onLaunch} />);
+    render(
+      <QuizModal
+        onClose={onClose}
+        onLaunchCirculation={onLaunch}
+        initialQuestions={MASCOT_QUIZ_BANK.slice(0, 3)}
+      />,
+    );
 
     await user.click(screen.getByRole("button", { name: /离心为动，回心为静/ }));
     expect(screen.getByText(/回答正确！/)).toBeInTheDocument();
@@ -201,7 +201,13 @@ describe("小心科学闯关弹窗", () => {
     trigger.focus();
     const onClose = vi.fn();
     const user = userEvent.setup();
-    const { unmount } = render(<QuizModal onClose={onClose} onLaunchCirculation={vi.fn()} />);
+    const { unmount } = render(
+      <QuizModal
+        onClose={onClose}
+        onLaunchCirculation={vi.fn()}
+        initialQuestions={MASCOT_QUIZ_BANK.slice(0, 3)}
+      />,
+    );
 
     const dialog = screen.getByRole("dialog");
     await waitFor(() => expect(screen.getByRole("button", { name: "关闭科学闯关" })).toHaveFocus());
@@ -217,6 +223,42 @@ describe("小心科学闯关弹窗", () => {
     expect(document.body.style.overflow).toBe("");
     expect(trigger).toHaveFocus();
     trigger.remove();
+  });
+
+  it("每题都能跳转到站内出处，或带上下文转去问小心", async () => {
+    const onOpenSource = vi.fn();
+    const onAskAssistant = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <QuizModal
+        onClose={vi.fn()}
+        onLaunchCirculation={vi.fn()}
+        onOpenSource={onOpenSource}
+        onAskAssistant={onAskAssistant}
+        initialQuestions={[MASCOT_QUIZ_BANK[2]!]}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: /去左心室展签/ }));
+    expect(onOpenSource).toHaveBeenCalledWith({
+      kind: "structure",
+      id: "lv",
+      label: "去左心室展签",
+    });
+
+    await user.click(screen.getByRole("button", { name: /问小心：这题为什么/ }));
+    expect(onAskAssistant).toHaveBeenCalledWith("为什么左心室壁比右心室厚？用一句话回答。");
+  });
+
+  it("随机抽题避开上一轮组合并保证不重复", () => {
+    const avoid = MASCOT_QUIZ_BANK.slice(0, 3).map((question) => question.id);
+    const picked = pickQuizQuestions(MASCOT_QUIZ_BANK, 3, () => 0.42, avoid);
+    expect(picked).toHaveLength(3);
+    expect(new Set(picked.map((question) => question.id)).size).toBe(3);
+    for (const question of picked) expect(avoid).not.toContain(question.id);
+
+    const all = pickQuizQuestions(MASCOT_QUIZ_BANK, MASCOT_QUIZ_BANK.length + 5, () => 0.5);
+    expect(all).toHaveLength(MASCOT_QUIZ_BANK.length);
   });
 });
 

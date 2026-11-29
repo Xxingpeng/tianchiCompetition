@@ -1,24 +1,63 @@
 import { useRef, useState } from "react";
-import { MASCOT_QUIZ_BANK } from "../data/circulationLoop";
+import {
+  MASCOT_QUIZ_BANK,
+  pickQuizQuestions,
+  type QuizQuestion,
+  type QuizSource,
+} from "../data/circulationLoop";
 import { useModalA11y } from "../hooks/useModalA11y";
+
+const QUIZ_LAST_KEY = "anatomy-sketch-quiz-last";
+const QUIZ_COUNT = 3;
 
 interface Props {
   onClose: () => void;
   onLaunchCirculation: (tab: "heartbeat" | "rbc" | "sketch" | "oxygen") => void;
+  onOpenSource?: (source: QuizSource) => void;
+  onAskAssistant?: (text: string) => void;
+  initialQuestions?: readonly QuizQuestion[];
 }
 
-/** “小心考官”不计时科学闯关弹窗：聚焦因果理解与常见误区纠偏。 */
-export function QuizModal({ onClose, onLaunchCirculation }: Props) {
+function lastQuizIds(): string[] {
+  try {
+    const raw: unknown = JSON.parse(sessionStorage.getItem(QUIZ_LAST_KEY) ?? "[]");
+    return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** “小心考官”不计时科学闯关弹窗：每题都能回到站内展签、CT 或循环演示核对。 */
+export function QuizModal({
+  onClose,
+  onLaunchCirculation,
+  onOpenSource,
+  onAskAssistant,
+  initialQuestions,
+}: Props) {
   const backdropRef = useRef<HTMLDivElement>(null);
+  const [questions] = useState<readonly QuizQuestion[]>(() => {
+    if (initialQuestions) return initialQuestions;
+    const picked = pickQuizQuestions(MASCOT_QUIZ_BANK, QUIZ_COUNT, Math.random, lastQuizIds());
+    try {
+      sessionStorage.setItem(QUIZ_LAST_KEY, JSON.stringify(picked.map((item) => item.id)));
+    } catch {
+      // 隐私模式下无法记忆上一轮，只是可能连续抽到相同组合。
+    }
+    return picked;
+  });
   const [index, setIndex] = useState(0);
   const [pickedById, setPickedById] = useState<Record<string, string>>({});
 
   useModalA11y(backdropRef, true, onClose);
 
-  const question = MASCOT_QUIZ_BANK[index] ?? MASCOT_QUIZ_BANK[0]!;
+  const total = questions.length;
+  const question = questions[index] ?? questions[0]!;
   const picked = pickedById[question.id];
   const isCorrect = picked === question.correctId;
-  const correctCount = MASCOT_QUIZ_BANK.filter((q) => pickedById[q.id] === q.correctId).length;
+  const correctCount = questions.filter((q) => pickedById[q.id] === q.correctId).length;
+  const verifyTab =
+    question.source?.kind === "demo" ? question.source.tab : index === 1 ? "heartbeat" : "rbc";
 
   return (
     <div
@@ -39,7 +78,7 @@ export function QuizModal({ onClose, onLaunchCirculation }: Props) {
           <div>
             <p className="eyebrow">小心考官 · 不计时科学闯关</p>
             <h2 id="quiz-modal-heading">
-              第 {index + 1} / {MASCOT_QUIZ_BANK.length} 题（已答对 {correctCount} 题）
+              第 {index + 1} / {total} 题（已答对 {correctCount} 题）
             </h2>
           </div>
           <button
@@ -53,7 +92,7 @@ export function QuizModal({ onClose, onLaunchCirculation }: Props) {
         </header>
 
         <div className="quiz-tabs" role="tablist" aria-label="闯关题目切换">
-          {MASCOT_QUIZ_BANK.map((item, i) => {
+          {questions.map((item, i) => {
             const done = pickedById[item.id] === item.correctId;
             return (
               <button
@@ -101,29 +140,48 @@ export function QuizModal({ onClose, onLaunchCirculation }: Props) {
           </div>
         )}
 
+        {(question.source ?? onAskAssistant) && (
+          <div className="quiz-actions">
+            {question.source && onOpenSource && (
+              <button
+                type="button"
+                className="quiz-source-btn"
+                onClick={() => onOpenSource(question.source!)}
+              >
+                {question.source.label} →
+              </button>
+            )}
+            {onAskAssistant && (
+              <button
+                type="button"
+                className="quiz-ask-btn"
+                onClick={() => onAskAssistant(question.askText ?? question.prompt)}
+              >
+                问小心：这题为什么？→
+              </button>
+            )}
+          </div>
+        )}
+
         <footer className="quiz-foot">
           <button
             type="button"
             className="quiz-verify-btn"
             onClick={() => {
               onClose();
-              onLaunchCirculation(index === 1 ? "heartbeat" : "rbc");
+              onLaunchCirculation(verifyTab);
             }}
           >
             去血液循环演示亲眼验证 →
           </button>
           <div className="quiz-nav">
-            <button
-              type="button"
-              disabled={index === 0}
-              onClick={() => setIndex((i) => Math.max(0, i - 1))}
-            >
+            <button type="button" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>
               上一题
             </button>
             <button
               type="button"
-              disabled={index >= MASCOT_QUIZ_BANK.length - 1}
-              onClick={() => setIndex((i) => Math.min(MASCOT_QUIZ_BANK.length - 1, i + 1))}
+              disabled={index >= total - 1}
+              onClick={() => setIndex((i) => i + 1)}
             >
               下一题
             </button>

@@ -172,6 +172,7 @@ export function AssistantPanel({
   focus,
   ct,
   structureCount,
+  prefill,
   onOpenChange,
   onWidthChange,
   onOpenSketchGame,
@@ -180,6 +181,7 @@ export function AssistantPanel({
   focus: StructureRecord | null;
   ct?: CtContext | null;
   structureCount?: number;
+  prefill?: { text: string; token: number } | null;
   onOpenChange?: (open: boolean) => void;
   onWidthChange?: (width: number | null) => void;
   onOpenSketchGame?: () => void;
@@ -361,6 +363,24 @@ export function AssistantPanel({
     window.addEventListener("resize", restore);
     return () => window.removeEventListener("resize", restore);
   }, [peeking]);
+
+  // 题目里的「问小心」是一次外部事件：先让 effect 提交，再在计时回调里打开面板并填入问题草稿，
+  // 避免在 effect 体内同步 setState 触发级联渲染（react-hooks/set-state-in-effect）。
+  useEffect(() => {
+    if (!prefill) return;
+    let focusTimer = 0;
+    const openTimer = window.setTimeout(() => {
+      setPeeking(false);
+      setTipOpen(false);
+      setOpen(true);
+      setInput(prefill.text);
+      focusTimer = window.setTimeout(() => inputRef.current?.focus(), 0);
+    }, 0);
+    return () => {
+      window.clearTimeout(openTimer);
+      window.clearTimeout(focusTimer);
+    };
+  }, [prefill]);
 
   useEffect(() => {
     if (open) inputRef.current?.focus();

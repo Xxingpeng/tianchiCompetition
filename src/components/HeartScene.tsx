@@ -107,6 +107,13 @@ const RED = new THREE.Color(OXY_BLOOD);
 const BODY_POINT = new THREE.Vector3(0.42, 0.2, -1.5);
 const LUNG_LEFT = new THREE.Vector3(1.26, 0.38, 0.12);
 const LUNG_RIGHT = new THREE.Vector3(-1.26, 0.38, 0.12);
+// 左心腔（含氧较高）用暖红，右心腔（含氧较低）用暗蓝灰；腔壁自发光保证剖开后不被阴影吞没。
+const CAVITY_TINT: Record<"la" | "lv" | "ra" | "rv", { color: number; emissive: number }> = {
+  la: { color: 0xb25763, emissive: 0x2a080d },
+  lv: { color: 0xa8424f, emissive: 0x26050a },
+  ra: { color: 0x52719a, emissive: 0x081525 },
+  rv: { color: 0x486687, emissive: 0x07121f },
+};
 
 function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -686,7 +693,9 @@ export default function HeartScene({
       }
       if (!Number.isFinite(yMin) || !Number.isFinite(yMax)) throw new Error("无法计算剖面范围");
       cutClosed = yMin - 0.04;
-      cutOpen = yMin + (yMax - yMin) * 0.3;
+      // 剖面沿 y（前后）方向推进：只切 30% 时仅掀开前壁表层，四腔和血流仍被遮住；
+      // 58% 能把前壁与心腔前缘一起剖到近中部，留下足够深度看清瓣膜、腱索与粒子流。
+      cutOpen = yMin + (yMax - yMin) * 0.58;
       clipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -cutClosed);
       const clip = [clipPlane];
 
@@ -755,7 +764,7 @@ export default function HeartScene({
       const cavityMaterial = track(
         new THREE.MeshStandardMaterial({
           color: 0x7e3a40,
-          roughness: 0.74,
+          roughness: 0.62,
           metalness: 0,
           side: THREE.DoubleSide,
           clippingPlanes: clip,
@@ -787,7 +796,12 @@ export default function HeartScene({
         } else if (part.id.startsWith("atrium-wall")) {
           material = atriumMaterial;
         } else if (part.id === "lv" || part.id === "rv" || part.id === "la" || part.id === "ra") {
-          material = track(cavityMaterial.clone());
+          const tint = CAVITY_TINT[part.id];
+          const cavity = track(cavityMaterial.clone());
+          cavity.color.setHex(tint.color);
+          cavity.emissive.setHex(tint.emissive);
+          cavity.emissiveIntensity = 0.32;
+          material = cavity;
         } else if (part.id.startsWith("papillary")) {
           material = muscleMaterial;
         } else if (part.group === "coronary") {

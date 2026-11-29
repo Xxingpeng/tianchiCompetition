@@ -8,7 +8,7 @@ import { QuizModal } from "./components/QuizModal";
 import { SceneErrorBoundary } from "./components/SceneErrorBoundary";
 import { TriView } from "./components/TriView";
 import { CatalogError, loadCatalog, selectableStructures } from "./data/catalog";
-import type { CirculationTab } from "./data/circulationLoop";
+import type { CirculationTab, QuizSource } from "./data/circulationLoop";
 import { buildCtContext } from "./data/ct";
 import { resolveStructureColor, type ColorTheme } from "./data/palettes";
 import type { Catalog, StructureRecord } from "./types";
@@ -135,6 +135,11 @@ function Browser({ catalog }: { catalog: Catalog }) {
   });
   const [ctWindowId, setCtWindowId] = useState(() => ct?.default_window ?? "mediastinal");
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [assistantPrefill, setAssistantPrefill] = useState<{
+    text: string;
+    token: number;
+  } | null>(null);
+  const prefillSeq = useRef(0);
   const [assistantWidth, setAssistantWidth] = useState<number | null>(null);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const [dockQuery, setDockQuery] = useState("");
@@ -174,6 +179,30 @@ function Browser({ catalog }: { catalog: Catalog }) {
       }
       return next;
     });
+  }
+
+  function askAssistantWith(text: string): void {
+    setQuizOpen(false);
+    prefillSeq.current += 1;
+    setAssistantPrefill({ text, token: prefillSeq.current });
+  }
+
+  function openQuizSource(source: QuizSource): void {
+    setQuizOpen(false);
+    if (source.kind === "demo") {
+      openCirculation(source.tab);
+      return;
+    }
+    if (source.kind === "structure") {
+      selectStructure(source.id);
+      return;
+    }
+    if (!selectedId) {
+      const fallback = structures.find((structure) => structure.id === "myo") ?? structures[0];
+      if (fallback) selectStructure(fallback.id);
+    }
+    setCtWindowId(source.windowId);
+    setCtOpen(true);
   }
 
   function openCirculation(tab: CirculationTab = "heartbeat"): void {
@@ -513,6 +542,7 @@ function Browser({ catalog }: { catalog: Catalog }) {
         focus={selected}
         ct={ctOpen ? ctContext : null}
         structureCount={structures.length}
+        prefill={assistantPrefill}
         onOpenChange={setAssistantOpen}
         onWidthChange={setAssistantWidth}
         onOpenSketchGame={() => openCirculation("sketch")}
@@ -550,6 +580,8 @@ function Browser({ catalog }: { catalog: Catalog }) {
         <QuizModal
           onClose={() => setQuizOpen(false)}
           onLaunchCirculation={(tab) => openCirculation(tab)}
+          onOpenSource={openQuizSource}
+          onAskAssistant={askAssistantWith}
         />
       )}
     </div>

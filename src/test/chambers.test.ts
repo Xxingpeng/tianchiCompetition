@@ -133,6 +133,7 @@ describe("chamberPhaseAt", () => {
     expect(rightFill.detail).toContain("含氧较低的血流入右心室");
 
     const eject = chamberPhaseCopy("eject", "overview");
-    expect(eject.detail).toContain("同一时刻同步收缩");
+    expect(eject.detail).toContain("几乎同步收缩");
+    expect(eject.detail).toContain("几乎同时打开");
   });
 });

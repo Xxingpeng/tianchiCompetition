@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "api": "deno run --env-file=.env --allow-net --allow-env functions/index.ts",
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint .",

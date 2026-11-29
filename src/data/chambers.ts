@@ -48,7 +48,7 @@ export const CHAMBER_PHASE_TEXT: Record<
     label: "射血",
     heading: "射血 · 半月瓣开放",
     detail:
-      "左右心室同一时刻同步收缩，主动脉瓣与肺动脉瓣同时打开：右心室把含氧较低的血泵入肺动脉，左心室把含氧较高的血泵入主动脉。",
+      "左右心室几乎同步收缩，主动脉瓣与肺动脉瓣几乎同时打开：右心室把含氧较低的血泵入肺动脉，左心室把含氧较高的血泵入主动脉。",
   },
   relax: {
     label: "舒张",
@@ -82,7 +82,7 @@ const LEFT_PHASE_TEXT: Record<ChamberPhaseId, { label: string; heading: string; 
     relax: {
       label: "舒张",
       heading: "等容舒张 · 主动脉瓣关闭",
-      detail: "左心室舒张、压力下降，主动脉瓣关闭防止动脉血倒流；二尖瓣即将再次打开。",
+      detail: "左心室舒张、压力下降，主动脉瓣关闭防止血液倒流；二尖瓣即将再次打开。",
     },
   };
 

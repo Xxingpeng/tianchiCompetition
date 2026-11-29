@@ -15,7 +15,7 @@ export interface StructureFlowInfo {
 }
 
 export const VENTRICLE_THICKNESS_NOTE =
-  "切面定性对比：左心室肌壁体素层数约为右心室壁的 3 倍——厚实肌壁支撑体循环高压泵血至全身，右心室仅需低阻力泵血至邻近肺部。";
+  "切面定性对比：左心室肌壁体素层数约为右心室壁的 2–3 倍——厚实肌壁支撑体循环高压泵血至全身，右心室仅需低阻力泵血至邻近肺部。";
 
 export const STRUCTURE_FLOW_MAP: Record<string, StructureFlowInfo> = {
   lv: {
@@ -50,35 +50,35 @@ export const STRUCTURE_FLOW_MAP: Record<string, StructureFlowInfo> = {
     upstream: { label: "上/下腔静脉" },
     current: "右心房",
     downstream: { label: "右心室", targetId: "rv" },
-    routeSummary: "接收全身回流的低氧血，经三尖瓣流入右心室",
+    routeSummary: "接收全身回流的含氧较低的血，经三尖瓣流入右心室",
     oxygenNote: "含氧较低（静脉血）",
   },
   rv: {
     upstream: { label: "右心房", targetId: "ra" },
     current: "右心室",
     downstream: { label: "肺动脉干", targetId: "pa" },
-    routeSummary: "经肺动脉瓣将低氧血泵往肺部换气",
+    routeSummary: "经肺动脉瓣将含氧较低的血泵往肺部换气",
     oxygenNote: "含氧较低（静脉血）",
   },
   pa: {
     upstream: { label: "右心室", targetId: "rv" },
     current: "肺动脉干",
     downstream: { label: "肺泡毛细血管网" },
-    routeSummary: "离心动脉：把低氧血送入左右肺拾取氧气",
+    routeSummary: "离心动脉：把含氧较低的血送入左右肺拾取氧气",
     oxygenNote: "含氧较低（肺动脉内流静脉血）",
   },
   lxa: {
     upstream: { label: "左心房主腔", targetId: "la" },
     current: "左心耳",
     downstream: { label: "左心室", targetId: "lv" },
-    routeSummary: "左心房前外侧盲端，随左心房舒缩缓冲血流",
+    routeSummary: "左心房前外侧的盲端小囊，与主腔相通，随心房舒缩缓冲血流后再经二尖瓣入左心室",
     oxygenNote: "含氧较高（动脉血）",
   },
   myo: {
-    upstream: { label: "左心室腔", targetId: "lv" },
+    upstream: { label: "冠状动脉" },
     current: "心肌",
-    downstream: { label: "右心室腔", targetId: "rv" },
-    routeSummary: "收缩产生泵血动力，左室肌壁厚度约右室 3 倍",
+    downstream: { label: "冠状静脉 → 右心房", targetId: "ra" },
+    routeSummary: "心肌由冠状动脉供血，左室肌壁厚度约右室 2–3 倍；静脉血经冠状静脉回右心房",
     oxygenNote: "由冠状动脉供血供氧",
   },
 };

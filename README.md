@@ -37,7 +37,8 @@ standards/           项目上下文、需求 PRD、进度与坑（AI 协作活�
 
 ```bash
 npm install
-npm run dev        # 本地开发
+npm run dev        # 本地前端
+npm run api        # 另开一个终端：本地助手 Function（需 .env 与 Deno）
 npm run check      # 格式 + lint + 类型 + 测试
 npm run build      # 产出 dist/
 ```

@@ -137,7 +137,11 @@ export async function askAssistant(input: AskInput): Promise<AssistantAnswer> {
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") throw error;
-    throw new AssistantError("网络连接失败，请检查网络后重试。");
+    throw new AssistantError(
+      import.meta.env.DEV
+        ? "本地开发未连接助手服务：请先在终端运行 npm run api，再重新提问。"
+        : "网络连接失败，请检查网络后重试。",
+    );
   }
 
   if (!response.ok) throw new AssistantError(await failureMessage(response));
