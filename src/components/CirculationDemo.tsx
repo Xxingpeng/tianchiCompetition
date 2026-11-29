@@ -671,7 +671,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                     </p>
                     {supported && openPercent < 30 && (
                       <p className="hc-cut-hint">
-                        点右上角「剖开四腔」或拖动切口深度滑杆，就能看到四腔、瓣膜和心腔里的血流。
+                        点右上角「剖开四腔」或拖动切口深度滑杆：心腔里的鲜红实体是含氧较高的血，蓝紫实体是含氧较低的血。
                       </p>
                     )}
                   </>

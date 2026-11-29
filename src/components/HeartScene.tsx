@@ -107,12 +107,13 @@ const RED = new THREE.Color(OXY_BLOOD);
 const BODY_POINT = new THREE.Vector3(0.42, 0.2, -1.5);
 const LUNG_LEFT = new THREE.Vector3(1.26, 0.38, 0.12);
 const LUNG_RIGHT = new THREE.Vector3(-1.26, 0.38, 0.12);
-// 左心腔（含氧较高）用暖红，右心腔（含氧较低）用暗蓝灰；腔壁自发光保证剖开后不被阴影吞没。
-const CAVITY_TINT: Record<"la" | "lv" | "ra" | "rv", { color: number; emissive: number }> = {
-  la: { color: 0xb25763, emissive: 0x2a080d },
-  lv: { color: 0xa8424f, emissive: 0x26050a },
-  ra: { color: 0x52719a, emissive: 0x081525 },
-  rv: { color: 0x486687, emissive: 0x07121f },
+// 剖开后露出的血容量实体：左心鲜红、右心蓝紫，湿润高光。
+// 血块不随剖切面裁切——切口处看到的是填满心腔的整块血液，而不是空腔。
+const BLOOD_CAST: Record<"la" | "lv" | "ra" | "rv", { color: number; emissive: number }> = {
+  la: { color: 0xe2343e, emissive: 0x560710 },
+  lv: { color: 0xd62a35, emissive: 0x4e060c },
+  ra: { color: 0x5f63b4, emissive: 0x101244 },
+  rv: { color: 0x565aa8, emissive: 0x0e103e },
 };
 
 function clamp01(value: number): number {
@@ -206,6 +207,32 @@ function leafletShape(radius: number, halfWidth: number): THREE.ShapeGeometry {
   return geometry;
 }
 
+/** 给平滑后的心腔血块加低幅起伏，避免切口里出现光滑气球感（确定性噪声，构建一次即固定）。 */
+function roughenBloodGeometry(geometry: THREE.BufferGeometry): void {
+  const position = geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
+  const normal = geometry.getAttribute("normal") as THREE.BufferAttribute | undefined;
+  if (!position || !normal) return;
+  const vertex = new THREE.Vector3();
+  const direction = new THREE.Vector3();
+  for (let index = 0; index < position.count; index += 1) {
+    vertex.fromBufferAttribute(position, index);
+    direction.fromBufferAttribute(normal, index);
+    const wave =
+      Math.sin(vertex.x * 22 + vertex.y * 13) * Math.sin(vertex.y * 29 - vertex.z * 19) +
+      0.55 * Math.sin(vertex.x * 47 + vertex.z * 33 + 1.7) +
+      0.3 * Math.sin(vertex.x * 71 - vertex.y * 59 + vertex.z * 43);
+    const offset = 0.011 * wave;
+    position.setXYZ(
+      index,
+      vertex.x + direction.x * offset,
+      vertex.y + direction.y * offset,
+      vertex.z + direction.z * offset,
+    );
+  }
+  position.needsUpdate = true;
+  geometry.computeVertexNormals();
+}
+
 /**
  * 全屏 3D 循环演示：BP3D 平滑网格共用世界坐标，前面用滑动剖切面切开，
  * 四腔、程序化瓣膜、两圈粒子血流和心房/心室收缩都按同一个心动周期联动。
@@ -265,6 +292,7 @@ export default function HeartScene({
     const valveRigs: ValveRig[] = [];
     const flowLoops: FlowLoop[] = [];
     const labels: LabelEntry[] = [];
+    const bloodMeshes: THREE.Mesh[] = [];
     const vesselMaterials = new Map<string, THREE.MeshPhysicalMaterial>();
     const partHighlightMaterials = new Map<
       string,
@@ -390,7 +418,7 @@ export default function HeartScene({
           target,
           position: target
             .clone()
-            .add(new THREE.Vector3(1.38 * aspectFit, -6.35 * aspectFit, 0.88 * aspectFit)),
+            .add(new THREE.Vector3(1.28 * aspectFit, -5.85 * aspectFit, 0.81 * aspectFit)),
         };
       }
       if (next === "right") {
@@ -399,7 +427,7 @@ export default function HeartScene({
           target,
           position: target
             .clone()
-            .add(new THREE.Vector3(-1.38 * aspectFit, -6.35 * aspectFit, 0.88 * aspectFit)),
+            .add(new THREE.Vector3(-1.28 * aspectFit, -5.85 * aspectFit, 0.81 * aspectFit)),
         };
       }
       return {
@@ -702,13 +730,13 @@ export default function HeartScene({
       const myoBump = track(makeMyocardiumBumpTexture());
       const muscleMaterial = track(
         new THREE.MeshPhysicalMaterial({
-          color: 0xbf636b,
+          color: 0xb04953,
           roughness: 0.38,
           metalness: 0.02,
           clearcoat: 0.45,
           clearcoatRoughness: 0.28,
           sheen: 0.34,
-          sheenColor: new THREE.Color(0xe6a6ac),
+          sheenColor: new THREE.Color(0xd98f96),
           sheenRoughness: 0.55,
           bumpMap: myoBump,
           bumpScale: 0.009,
@@ -719,7 +747,7 @@ export default function HeartScene({
       );
       const muscleInnerMaterial = track(
         new THREE.MeshStandardMaterial({
-          color: 0x7e3a40,
+          color: 0x822f38,
           roughness: 0.8,
           metalness: 0,
           side: THREE.BackSide,
@@ -732,13 +760,13 @@ export default function HeartScene({
       );
       const atriumMaterial = track(
         new THREE.MeshPhysicalMaterial({
-          color: 0xc47474,
+          color: 0xbc565d,
           roughness: 0.4,
           metalness: 0,
           clearcoat: 0.5,
           clearcoatRoughness: 0.32,
           sheen: 0.3,
-          sheenColor: new THREE.Color(0xe3aaa4),
+          sheenColor: new THREE.Color(0xdc9a9c),
           sheenRoughness: 0.6,
           side: THREE.FrontSide,
           transparent: true,
@@ -750,7 +778,7 @@ export default function HeartScene({
       );
       const atriumInnerMaterial = track(
         new THREE.MeshStandardMaterial({
-          color: 0xa55f63,
+          color: 0x9c464c,
           roughness: 0.66,
           metalness: 0,
           side: THREE.BackSide,
@@ -761,20 +789,6 @@ export default function HeartScene({
           polygonOffsetUnits: 2,
         }),
       );
-      const cavityMaterial = track(
-        new THREE.MeshStandardMaterial({
-          color: 0x7e3a40,
-          roughness: 0.62,
-          metalness: 0,
-          side: THREE.DoubleSide,
-          clippingPlanes: clip,
-          envMapIntensity: 0.12,
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1,
-        }),
-      );
-
       atriaGroup = new THREE.Group();
       ventricleGroup = new THREE.Group();
       const staticGroup = new THREE.Group();
@@ -796,12 +810,27 @@ export default function HeartScene({
         } else if (part.id.startsWith("atrium-wall")) {
           material = atriumMaterial;
         } else if (part.id === "lv" || part.id === "rv" || part.id === "la" || part.id === "ra") {
-          const tint = CAVITY_TINT[part.id];
-          const cavity = track(cavityMaterial.clone());
-          cavity.color.setHex(tint.color);
-          cavity.emissive.setHex(tint.emissive);
-          cavity.emissiveIntensity = 0.32;
-          material = cavity;
+          const tint = BLOOD_CAST[part.id];
+          const blood = track(
+            new THREE.MeshPhysicalMaterial({
+              color: tint.color,
+              emissive: tint.emissive,
+              emissiveIntensity: 0.36,
+              roughness: 0.42,
+              metalness: 0,
+              clearcoat: 0.3,
+              clearcoatRoughness: 0.32,
+              sheen: 0.16,
+              sheenColor: new THREE.Color(tint.color).offsetHSL(0, 0.06, 0.16),
+              envMapIntensity: 0.65,
+              side: THREE.DoubleSide,
+              polygonOffset: true,
+              polygonOffsetFactor: -1,
+              polygonOffsetUnits: -1,
+            }),
+          );
+          roughenBloodGeometry(geometry);
+          material = blood;
         } else if (part.id.startsWith("papillary")) {
           material = muscleMaterial;
         } else if (part.group === "coronary") {
@@ -857,9 +886,10 @@ export default function HeartScene({
             .applyMatrix4(norm)
             .add(toVector(part.bounds[1]).applyMatrix4(norm))
             .multiplyScalar(0.5);
-          const inset = 0.94;
+          const inset = 0.87;
           mesh.scale.setScalar(inset);
           mesh.position.copy(cavityCenter).multiplyScalar(1 - inset);
+          bloodMeshes.push(mesh);
         }
         const targetGroup =
           part.id === "ventricle-wall" ||
@@ -1264,6 +1294,7 @@ export default function HeartScene({
 
       openCurrent = openTarget;
       applyClip();
+      for (const blood of bloodMeshes) blood.visible = openCurrent > 0.015;
       applyGhost(focusNow);
       applyPartHighlights();
       applyFocus(focusNow, true);
@@ -1333,6 +1364,8 @@ export default function HeartScene({
           applyClip();
           updateLabels();
         }
+        const showBlood = openCurrent > 0.015;
+        for (const blood of bloodMeshes) blood.visible = showBlood;
 
         const point = new THREE.Vector3();
         const color = new THREE.Color();
