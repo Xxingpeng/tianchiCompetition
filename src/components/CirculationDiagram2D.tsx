@@ -16,8 +16,6 @@ interface Props {
   focus: SceneFocus;
   stationIndex: number;
   onSelectStation: (index: number) => void;
-  classroomMode: boolean;
-  revealed: boolean;
   regurgitation: boolean;
   sketchCaseIndex: number;
   onSketchCaseChange: (index: number) => void;
@@ -56,8 +54,6 @@ export function CirculationDiagram2D({
   focus,
   stationIndex,
   onSelectStation,
-  classroomMode,
-  revealed,
   regurgitation,
   sketchCaseIndex,
   onSketchCaseChange,
@@ -72,8 +68,6 @@ export function CirculationDiagram2D({
   const [muscleRbc, setMuscleRbc] = useState<MuscleTarget | null>(null);
 
   const activeStation = RBC_STATIONS[stationIndex] ?? RBC_STATIONS[0]!;
-  const nextIdx = (stationIndex + 1) % RBC_STATIONS.length;
-  const nextStation = RBC_STATIONS[nextIdx] ?? RBC_STATIONS[0]!;
   const sketchCase = SKETCH_CASES[sketchCaseIndex] ?? SKETCH_CASES[0]!;
   const muscleCheck = checkMuscleSplit(muscleOxygen, muscleRbc);
   const sketchChoices = [sketchCase.correctTargetId, ...Object.keys(sketchCase.wrongFeedback)]
@@ -400,8 +394,6 @@ export function CirculationDiagram2D({
             <g>
               {RBC_STATIONS.map((station, idx) => {
                 const isActive = idx === stationIndex;
-                const isNext = idx === nextIdx;
-                const hiddenByClass = classroomMode && !revealed && isNext;
                 const major = [0, 2, 4, 5, 6, 7, 9, 11].includes(idx);
                 if (!major && !isActive) return null;
                 return (
@@ -409,11 +401,7 @@ export function CirculationDiagram2D({
                     key={station.id}
                     role="button"
                     tabIndex={0}
-                    aria-label={
-                      hiddenByClass
-                        ? `第 ${station.stepNumber} 站（课堂提问中，暂隐去名称）`
-                        : `跳到第 ${station.stepNumber} 站：${station.name}`
-                    }
+                    aria-label={`跳到第 ${station.stepNumber} 站：${station.name}`}
                     className={`svg-station-dot${isActive ? " is-active" : ""}`}
                     onClick={() => onSelectStation(idx)}
                     onKeyDown={(event) => {
@@ -431,16 +419,6 @@ export function CirculationDiagram2D({
                       stroke={isActive ? "#ffffff" : bloodFill(station.bloodState)}
                       strokeWidth={isActive ? 2.4 : 1.5}
                     />
-                    {hiddenByClass && (
-                      <text
-                        x={station.svgCoord.x}
-                        y={station.svgCoord.y + 4}
-                        textAnchor="middle"
-                        className="svg-q-mark"
-                      >
-                        ?
-                      </text>
-                    )}
                   </g>
                 );
               })}
@@ -484,21 +462,6 @@ export function CirculationDiagram2D({
           )}
         </svg>
       </div>
-
-      {/* 课堂提问模式提示卡 */}
-      {tab === "rbc" && classroomMode && (
-        <div className="diagram-classroom-card" role="region" aria-label="课堂提问卡片">
-          <p className="diagram-card-eyebrow">🎓 课堂提问 · 猜一猜下一站</p>
-          <p className="diagram-card-q">{activeStation.questionPrompt}</p>
-          {revealed ? (
-            <p className="diagram-card-answer">
-              答案揭晓：下一站是 <strong>{nextStation.name}</strong>（{nextStation.summary}）
-            </p>
-          ) : (
-            <p className="diagram-card-mystery">下一站名称与节点已隐藏为「？」，请同学抢答！</p>
-          )}
-        </div>
-      )}
 
       {/* 模块 3：“血管连接辨析”交互面板：一根错线、一次点选 */}
       {tab === "sketch" && (

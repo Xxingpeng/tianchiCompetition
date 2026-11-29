@@ -1,12 +1,12 @@
 /** 整颗心脏视图里与 Three.js 无关的纯判据，单独拿出来才能在没有 WebGL 的环境里测。 */
 
 /**
- * 选中某个结构时，未选中件保持不透明，改为降饱和 + 压暗（往灰褐方向收）。
- * 体素台阶的每个折面只有不透明时才读得清，所以不再走 0.18 半透明叠色。
+ * 选中某个结构时，未选中件保持不透明，改为降饱和 + 适度压暗。
+ * 只压到仍然看得清轮廓与配色的程度，保证用户还能直接点选它们。
  */
 export function dimmedColor(baseHex: string): string {
   const [h, s, l] = toHsl(baseHex);
-  return fromHsl(h, s * 0.32, clamp(l * 0.52, 0.1, 0.42));
+  return fromHsl(h, s * 0.5, clamp(l * 0.72, 0.2, 0.5));
 }
 
 /** 选中件保持本色，只把明度抬一点，不引入第二种色相。 */
@@ -32,9 +32,8 @@ export interface FocusMaterialState {
 }
 
 /**
- * 选中结构的 X 光半透明聚焦状态：未选中结构退让至 0.35 覆盖率，用 alphaHash 做
- * 顺序无关的抖动透明——仍写深度、不开 blending，层层叠叠的心腔不会出现排序伪影；
- * 悬停未选中件时略微抬升便于预览点选。
+ * 选中结构的聚焦状态：选中件保持实心并稍提亮，其余部件同样保持实心、只压暗配色，
+ * 不用半透明或抖动网点——点哪块亮哪块，其余仍清晰可辨、可继续点击。
  */
 export function focusMaterialState(
   selectedId: string | null,
@@ -67,10 +66,10 @@ export function focusMaterialState(
   return {
     selected: false,
     transparent: false,
-    opacity: hoveredId === structureId ? 0.6 : 0.35,
+    opacity: 1,
     depthWrite: true,
-    alphaHash: true,
-    emissiveHex: hoveredId === structureId ? 0x162436 : 0x000000,
+    alphaHash: false,
+    emissiveHex: hoveredId === structureId ? 0x241a16 : 0x000000,
     renderOrder: 1,
   };
 }

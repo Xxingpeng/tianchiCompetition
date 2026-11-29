@@ -57,23 +57,40 @@ describe("CirculationDemo", () => {
     expect(screen.getByText("房室瓣 关闭")).toBeInTheDocument();
   });
 
-  it("有 WebGL 时切口深度与视角切换会更新说明，查看左心时自动打开剖面", async () => {
+  it("有 WebGL 时闭合入场：打开左右心直接剖开并切到对应泵血视角，手术刀可拿起放下", async () => {
     vi.spyOn(webgl, "hasWebGL").mockReturnValueOnce(true).mockReturnValue(false);
     const user = userEvent.setup();
     render(<CirculationDemo onClose={() => undefined} />);
 
-    const knife = screen.getByRole("slider", { name: /切口深度/ });
+    const knife = screen.getByRole<HTMLInputElement>("slider", { name: /切口深度/ });
+    expect(knife.value).toBe("0");
+    expect(screen.getByText("合上", { selector: ".hc-knife-value" })).toBeInTheDocument();
+    expect(screen.getByText(/点右上角「打开左心/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "合上心脏" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "打开左心" }));
+    expect(screen.getByRole("button", { name: "左心" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/肺静脉 → 左心房 → 二尖瓣/)).toBeInTheDocument();
+    expect(screen.getByText("86%")).toBeInTheDocument();
+    expect(screen.queryByText(/点右上角「打开左心/)).not.toBeInTheDocument();
+
+    const scalpel = screen.getByRole("button", { name: /手术刀/ });
+    expect(scalpel).toHaveAttribute("aria-pressed", "false");
+    await user.click(scalpel);
+    expect(scalpel).toHaveAttribute("aria-pressed", "true");
+    await user.click(scalpel);
+    expect(scalpel).toHaveAttribute("aria-pressed", "false");
+
+    await user.click(screen.getByRole("button", { name: "打开右心" }));
+    expect(screen.getByRole("button", { name: "右心" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText(/上、下腔静脉 → 右心房 → 三尖瓣/)).toBeInTheDocument();
+
     fireEvent.change(knife, { target: { value: "70" } });
     expect(screen.getByText("70%")).toBeInTheDocument();
-    expect(screen.queryByText(/拖动「切口深度」/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "合上心脏" }));
     expect(screen.getByText("合上", { selector: ".hc-knife-value" })).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "左心" }));
-    expect(screen.getByRole("button", { name: "左心" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText(/肺静脉 → 左心房 → 二尖瓣/)).toBeInTheDocument();
-    expect(screen.getByText("72%")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "合上心脏" })).not.toBeInTheDocument();
   });
 
   it("WebGL 上下文初始化抛错时不整页黑屏，自动切到 2D 双循环交互图", async () => {
@@ -92,21 +109,16 @@ describe("CirculationDemo", () => {
     consoleErr.mockRestore();
   });
 
-  it("双时间尺度切换与课堂提问模式（双循环路径追踪 + 隐藏/揭晓下一站）", async () => {
+  it("双循环路径追踪可逐站前进，站名与阶段同步，不再出现课堂提问入口", async () => {
     const user = userEvent.setup();
     render(<CirculationDemo onClose={() => undefined} />);
 
     await user.click(screen.getByRole("tab", { name: /双循环路径追踪/ }));
     expect(screen.getByText(/红细胞第 1 \/ 12 站/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /课堂提问模式/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /下一站/ }));
     expect(screen.getByText(/红细胞第 2 \/ 12 站/)).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /课堂提问模式/ }));
-    expect(screen.getByText(/下一站名称与节点已隐藏为「？」/)).toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: /揭晓答案/ }));
-    expect(screen.getByText(/答案揭晓：下一站是/)).toBeInTheDocument();
   });
 
   it("血管连接辨析一步纠错：接对后给出正确解剖结论并可换图", async () => {

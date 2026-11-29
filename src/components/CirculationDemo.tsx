@@ -75,17 +75,15 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
   const [phaseId, setPhaseId] = useState<ChamberPhaseId>("fill");
   const [playing, setPlaying] = useState(() => !prefersReducedMotion());
   const [speed, setSpeed] = useState<number>(1);
-  // 进入演示先把前壁剖开，第一眼就能看到四腔、瓣膜和血流，而不是一颗闭合的心脏外壳。
-  const [open, setOpen] = useState(() => (initialTab === "sketch" ? 0.78 : 0.86));
+  // 进入演示先看到一颗完整闭合的心脏；由顶部「打开左心 / 打开右心」或手术刀剖开。
+  const [open, setOpen] = useState(0);
   const [focus, setFocus] = useState<SceneFocus>("overview");
+  const [scalpel, setScalpel] = useState(false);
   const [seek, setSeek] = useState({ ms: 0, token: 0 });
   const [restartToken, setRestartToken] = useState(0);
 
   // 模式 B：红细胞 12 站路线
   const [stationIndex, setStationIndex] = useState(0);
-  // 课堂提问模式
-  const [classroomMode, setClassroomMode] = useState(false);
-  const [revealed, setRevealed] = useState(false);
   // 玩法 1：给同桌改张图
   const [sketchCaseIndex, setSketchCaseIndex] = useState(0);
   const [sketchFixed, setSketchFixed] = useState(false);
@@ -131,7 +129,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
     const intervalMs = Math.round(2400 / speed);
     const timer = window.setInterval(() => {
       setStationIndex((prev) => nextStationIndex(prev, 1));
-      setRevealed(false);
     }, intervalMs);
     return () => window.clearInterval(timer);
   }, [tab, playing, speed]);
@@ -153,18 +150,23 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
     setRestartToken((token) => token + 1);
     if (tab === "rbc") {
       setStationIndex(0);
-      setRevealed(false);
     }
     setPlaying(true);
   }
 
   function chooseFocus(next: SceneFocus): void {
     setFocus(next);
-    if (next !== "overview") setOpen((current) => Math.max(current, 0.72));
   }
 
-  function toggleCut(): void {
-    setOpen((current) => (current > 0.6 ? 0 : 0.86));
+  /** 顶部按钮：切到对应心侧并剖开，展示这一侧怎样泵血。 */
+  function openSide(side: SceneFocus): void {
+    setFocus(side);
+    setScalpel(false);
+    setOpen(0.86);
+  }
+
+  function sliceBy(delta: number): void {
+    setOpen((current) => Math.min(0.92, current + delta));
   }
 
   function stepStation(delta: 1 | -1): void {
@@ -180,14 +182,12 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
       }
       return next;
     });
-    setRevealed(false);
   }
 
   function selectStation(nextIndex: number): void {
     const station = RBC_STATIONS[nextIndex];
     if (!station) return;
     setStationIndex(nextIndex);
-    setRevealed(false);
     setFocus(station.sceneFocus);
     setInspectParts(station.highlightParts);
     if (station.sceneFocus !== "overview") {
@@ -204,7 +204,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
 
   function handleTabSwitch(nextTab: CirculationTab): void {
     setTab(nextTab);
-    setRevealed(false);
     setNarrow3DOpen(false);
     if (nextTab === "rbc") {
       const station = RBC_STATIONS[stationIndex];
@@ -271,30 +270,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
           </div>
 
           <div className="circ-head-actions">
-            {tab === "rbc" && (
-              <>
-                <button
-                  type="button"
-                  className={`circ-class-btn${classroomMode ? " is-on" : ""}`}
-                  aria-pressed={classroomMode}
-                  onClick={() => {
-                    setClassroomMode((on) => !on);
-                    setRevealed(false);
-                  }}
-                >
-                  🎓 课堂提问模式
-                </button>
-                {classroomMode && (
-                  <button
-                    type="button"
-                    className="circ-reveal-btn"
-                    onClick={() => setRevealed((on) => !on)}
-                  >
-                    {revealed ? "隐藏答案" : "✨ 揭晓答案"}
-                  </button>
-                )}
-              </>
-            )}
             {isSplitWith2D && (
               <button
                 type="button"
@@ -306,14 +281,36 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
               </button>
             )}
             {supported && (
-              <button
-                type="button"
-                className={`circ-cut-toggle${open > 0.6 ? " is-open" : ""}`}
-                aria-pressed={open > 0.6}
-                onClick={toggleCut}
-              >
-                {open > 0.6 ? "合上心脏" : "剖开四腔 · 看血流"}
-              </button>
+              <div className="circ-cut-group" role="group" aria-label="剖开心脏">
+                <button type="button" className="circ-cut-toggle" onClick={() => openSide("left")}>
+                  打开左心
+                </button>
+                <button type="button" className="circ-cut-toggle" onClick={() => openSide("right")}>
+                  打开右心
+                </button>
+                <button
+                  type="button"
+                  className={`circ-scalpel${scalpel ? " is-on" : ""}`}
+                  aria-pressed={scalpel}
+                  title="拿起手术刀后，鼠标划过心脏即可剖开外层"
+                  onClick={() => setScalpel((on) => !on)}
+                >
+                  <ScalpelIcon />
+                  手术刀
+                </button>
+                {open > 0.01 && (
+                  <button
+                    type="button"
+                    className="circ-cut-toggle"
+                    onClick={() => {
+                      setScalpel(false);
+                      setOpen(0);
+                    }}
+                  >
+                    合上心脏
+                  </button>
+                )}
+              </div>
             )}
             <button
               ref={closeRef}
@@ -363,8 +360,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                     focus={focus}
                     stationIndex={stationIndex}
                     onSelectStation={selectStation}
-                    classroomMode={classroomMode}
-                    revealed={revealed}
                     regurgitation={regurgitation}
                     sketchCaseIndex={sketchCaseIndex}
                     onSketchCaseChange={setSketchCaseIndex}
@@ -395,6 +390,8 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                   onPhaseChange={handlePhaseChange}
                   highlightParts={inspectParts}
                   regurgitation={regurgitation}
+                  scalpel={scalpel}
+                  onSlice={sliceBy}
                   onWebGLFailed={() => setWebglFailed(true)}
                 />
               </Suspense>
@@ -411,8 +408,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                 focus={focus}
                 stationIndex={stationIndex}
                 onSelectStation={selectStation}
-                classroomMode={classroomMode}
-                revealed={revealed}
                 regurgitation={regurgitation}
                 sketchCaseIndex={sketchCaseIndex}
                 onSketchCaseChange={setSketchCaseIndex}
@@ -449,8 +444,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
               focus={focus}
               stationIndex={stationIndex}
               onSelectStation={selectStation}
-              classroomMode={classroomMode}
-              revealed={revealed}
               regurgitation={regurgitation}
               sketchCaseIndex={sketchCaseIndex}
               onSketchCaseChange={setSketchCaseIndex}
@@ -515,7 +508,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
 
           <p className="hc-toolbar-hint">
             {supported
-              ? "拖动切口深度滑杆 · 左键旋转 · 右键平移 · 滚轮缩放"
+              ? "滑杆调切口深度 · 拿起手术刀划过心脏可直接剖开 · 左键旋转 · 右键平移 · 滚轮缩放"
               : "2D 拓扑视图模式 · 点击站点或按钮互动"}
           </p>
         </div>
@@ -596,11 +589,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                           ? "体循环"
                           : "气体交换区"}
                     </p>
-                    <h3>
-                      {classroomMode && !revealed && stationIndex > 0
-                        ? `${activeStation.name}（下一站：？）`
-                        : activeStation.name}
-                    </h3>
+                    <h3>{activeStation.name}</h3>
                   </div>
                   <button
                     type="button"
@@ -616,9 +605,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                     <p>{activeStation.summary}</p>
                     <p className="hc-path">
                       <strong>下一站</strong>
-                      {classroomMode && !revealed
-                        ? "❓ 请全班抢答后点击「揭晓答案」"
-                        : nextStation.name}
+                      {nextStation.name}
                     </p>
                   </>
                 )}
@@ -671,7 +658,8 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                     </p>
                     {supported && openPercent < 30 && (
                       <p className="hc-cut-hint">
-                        点右上角「剖开四腔」或拖动切口深度滑杆，就能看到四腔、瓣膜和心腔里的血流。
+                        点右上角「打开左心 /
+                        打开右心」，或拿起手术刀划过心脏，就能剖开外层看到四腔、瓣膜和心腔里的血流。
                       </p>
                     )}
                   </>
@@ -766,5 +754,22 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
         </footer>
       )}
     </div>
+  );
+}
+
+/** 手术刀图标：斜柄 + 柳叶刀片，与画布上的刀形光标同一造型。 */
+function ScalpelIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
+      <path
+        d="M3.4 20.6 10.2 13.8"
+        stroke="currentColor"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+        fill="none"
+      />
+      <path d="M10 14 18.6 5.4 21 7.8 12.4 16.4Z" fill="currentColor" />
+      <path d="M18.6 5.4 20.2 3.8 22.4 6 21 7.8Z" fill="currentColor" opacity="0.55" />
+    </svg>
   );
 }

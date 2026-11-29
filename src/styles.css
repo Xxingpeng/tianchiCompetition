@@ -33,8 +33,17 @@
 body {
   margin: 0;
   min-height: 100vh;
-  /* 兼顾教室投影仪与评审第一眼的深海蓝黑径向背景，视觉重心聚焦到中央心脏。 */
-  background: radial-gradient(circle at 50% 45%, #162238 0%, #090d16 78%);
+  /* 近黑底 + 心脏位置透出的暗红渲染光，像被一束红光从心腔里点亮。 */
+  background:
+    radial-gradient(
+      120vw 92vh at 50% 44%,
+      #3a0d12 0%,
+      #25080d 26%,
+      #120406 50%,
+      #050304 76%,
+      #040304 100%
+    ),
+    #040304;
   color: var(--ink);
 }
 
@@ -1536,7 +1545,7 @@ html[data-heart-pulse="off"] .assistant-launcher img {
   padding: 0;
 }
 
-/* 舞台光池：一大一小两层极淡暖光，半径大于半个视口，收尾落在屏幕外。 */
+/* 舞台光池：心脏背后一团暗红渲染光，外圈迅速收黑，把视线压到心脏上。 */
 .scene-heart::before {
   content: "";
   position: absolute;
@@ -1544,12 +1553,13 @@ html[data-heart-pulse="off"] .assistant-launcher img {
   z-index: 0;
   background:
     radial-gradient(
-      92vw 78vh at 50% 50%,
-      rgb(255 236 208 / 6.5%),
-      rgb(255 230 198 / 3%) 52%,
-      rgb(255 226 190 / 0%) 98%
+      72vw 64vh at 50% 47%,
+      rgb(255 78 74 / 17%),
+      rgb(196 38 46 / 9%) 42%,
+      rgb(120 16 24 / 3%) 66%,
+      rgb(0 0 0 / 0%) 84%
     ),
-    radial-gradient(34vw 18vh at 50% 76%, rgb(255 226 190 / 7%), rgb(255 226 190 / 0%) 96%);
+    radial-gradient(30vw 17vh at 50% 74%, rgb(255 92 62 / 9%), rgb(255 92 62 / 0%) 96%);
   pointer-events: none;
 }
 
@@ -1783,21 +1793,90 @@ html[data-heart-pulse="off"] .assistant-launcher img {
   font-size: 0.95em;
 }
 
-/* ---------- 悬浮毛玻璃 HUD 结构索引 ---------- */
+/* ---------- 透明侧栏索引：进入铺开，2 秒后收进左缘，悬停滑出 ---------- */
 .scene-dock {
   position: fixed;
   top: 50%;
   bottom: auto;
-  left: 16px;
+  left: 0;
   z-index: 24;
   width: var(--dock-width);
   max-height: calc(100vh - 8rem);
   overflow: auto;
-  padding: 1rem;
-  transform: translateY(-50%);
+  padding: 1.1rem 1.35rem 1.1rem 1.6rem;
+  transform: translate(0, -50%);
   color: #f8fafc;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 55%);
+  transition: transform 560ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  will-change: transform;
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 22%) transparent;
+}
+
+.scene-dock.is-collapsed {
+  transform: translate(calc(-100% + 30px), -50%);
+}
+
+.dock-inner {
+  transition: opacity 360ms ease;
+}
+
+.scene-dock.is-collapsed .dock-inner {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 收进侧边后留在边缘的呼吸标记：一竖条微光 + 竖排「结构索引」。 */
+.dock-peek {
+  position: absolute;
+  top: 50%;
+  right: 4px;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  width: 22px;
+  padding: 0.95rem 0 0.8rem;
+  transform: translateY(-50%);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgb(255 120 90 / 20%), rgb(255 255 255 / 4%));
+  box-shadow: 0 0 26px rgb(255 80 60 / 14%);
+  color: #f1c9b5;
+  font-size: 0.64rem;
+  letter-spacing: 0.4em;
+  writing-mode: vertical-rl;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 420ms ease;
+}
+
+.dock-peek::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ff8a6a;
+  box-shadow: 0 0 10px #ff6a4a;
+}
+
+.scene-dock.is-collapsed .dock-peek {
+  opacity: 1;
+  pointer-events: auto;
+  animation: dock-breath 3.6s ease-in-out infinite;
+}
+
+@keyframes dock-breath {
+  0%,
+  100% {
+    box-shadow: 0 0 18px rgb(255 80 60 / 10%);
+  }
+  50% {
+    box-shadow: 0 0 30px rgb(255 96 70 / 26%);
+  }
 }
 
 .placard-top {

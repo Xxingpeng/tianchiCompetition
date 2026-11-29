@@ -15,7 +15,6 @@ import {
 import {
   faceTurnAngle,
   focusMaterialState,
-  focusedColor,
   isTap,
   partColor,
   viewerCommandForKey,
@@ -301,8 +300,6 @@ export function HeartModel({
     const myoBump = makeMyocardiumBumpTexture();
     const materials = new Map<string, THREE.MeshPhysicalMaterial[]>();
     const structureMeshes = new Map<string, THREE.Mesh[]>();
-    const ghostMaterials = new Map<string, THREE.MeshBasicMaterial>();
-    const ghosts = new Map<string, THREE.Mesh[]>();
 
     // 附属解剖层（冠状动脉、冠状窦、上下腔静脉）与空心血管断口材质
     const coronaryMeshes: {
@@ -614,18 +611,10 @@ export function HeartModel({
           material.emissive.setHex(matState.emissiveHex);
         }
 
-        const ghostMat = ghostMaterials.get(structureId);
-        if (ghostMat) ghostMat.color.set(focusedColor(base));
-
         const meshes = structureMeshes.get(structureId);
         if (meshes) {
           for (const mesh of meshes) mesh.renderOrder = matState.renderOrder;
         }
-      }
-
-      for (const [structureId, list] of ghosts) {
-        const on = id === structureId;
-        for (const ghost of list) ghost.visible = on;
       }
 
       const refColors = REFERENCE_PART_COLORS[theme];
@@ -755,7 +744,7 @@ export function HeartModel({
       const hits: string[] = [];
       for (const item of intersections) {
         const data = item.object.userData as Record<string, unknown>;
-        if (data.isGhost === true || data.isReference === true) continue;
+        if (data.isReference === true) continue;
         if (typeof data.structureId === "string") {
           hits.push(data.structureId);
         }
@@ -922,29 +911,7 @@ export function HeartModel({
           }
         }
 
-        const ghostMaterial = new THREE.MeshBasicMaterial({
-          color: focusedColor(structure.color),
-          transparent: true,
-          opacity: 0.28,
-          depthWrite: false,
-          depthFunc: THREE.GreaterDepth,
-          side: THREE.FrontSide,
-        });
-        const ghostMeshes: THREE.Mesh[] = [];
-        for (const mesh of meshes) {
-          const ghost = new THREE.Mesh(mesh.geometry, ghostMaterial);
-          ghost.position.copy(mesh.position);
-          ghost.quaternion.copy(mesh.quaternion);
-          ghost.scale.copy(mesh.scale);
-          ghost.visible = false;
-          ghost.userData.isGhost = true;
-          ghostMeshes.push(ghost);
-          mesh.parent?.add(ghost);
-        }
-
         structureMeshes.set(structure.id, meshes);
-        ghostMaterials.set(structure.id, ghostMaterial);
-        ghosts.set(structure.id, ghostMeshes);
         materials.set(structure.id, [material]);
         pivot.add(part);
       }
@@ -1238,7 +1205,7 @@ export function HeartModel({
             {status.kind === "ready" &&
               !hovered &&
               selected &&
-              `已高亮 ${selected.name}，其余部件 X 光半透明退让。`}
+              `已高亮 ${selected.name}，其余部件压暗但仍可直接点选。`}
             {status.kind === "ready" &&
               !hovered &&
               !selected &&

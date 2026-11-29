@@ -36,6 +36,8 @@ interface Props {
   onPhaseChange: (phase: ChamberPhaseId) => void;
   highlightParts?: readonly string[];
   regurgitation?: boolean;
+  scalpel?: boolean;
+  onSlice?: (delta: number) => void;
   onWebGLFailed?: () => void;
 }
 
@@ -48,6 +50,7 @@ interface SceneApi {
   replay: () => void;
   setHighlightParts: (parts: readonly string[]) => void;
   setRegurgitation: (enabled: boolean) => void;
+  setScalpel: (enabled: boolean) => void;
 }
 
 type Status = { kind: "loading" } | { kind: "ready" } | { kind: "failed"; reason: string };
@@ -214,12 +217,16 @@ export default function HeartScene({
   onPhaseChange,
   highlightParts = [],
   regurgitation = false,
+  scalpel = false,
+  onSlice,
   onWebGLFailed,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const apiRef = useRef<SceneApi | null>(null);
   const onPhaseRef = useRef(onPhaseChange);
   const onWebGLFailedRef = useRef(onWebGLFailed);
+  const scalpelRef = useRef(scalpel);
+  const onSliceRef = useRef(onSlice);
   const supported = useMemo(() => hasWebGL(), []);
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [loaded, setLoaded] = useState(0);
@@ -228,7 +235,9 @@ export default function HeartScene({
   useEffect(() => {
     onPhaseRef.current = onPhaseChange;
     onWebGLFailedRef.current = onWebGLFailed;
-  }, [onPhaseChange, onWebGLFailed]);
+    scalpelRef.current = scalpel;
+    onSliceRef.current = onSlice;
+  }, [onPhaseChange, onWebGLFailed, scalpel, onSlice]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -257,6 +266,7 @@ export default function HeartScene({
     let ventriclePivot = new THREE.Vector3();
     const valveRigs: ValveRig[] = [];
     const flowLoops: FlowLoop[] = [];
+    const sliceTargets: THREE.Mesh[] = [];
     const labels: LabelEntry[] = [];
     const vesselMaterials = new Map<string, THREE.MeshPhysicalMaterial>();
     const partHighlightMaterials = new Map<
@@ -325,6 +335,46 @@ export default function HeartScene({
     const onContextMenu = (event: MouseEvent): void => event.preventDefault();
     renderer.domElement.addEventListener("contextmenu", onContextMenu);
 
+    // 手术刀：鼠标悬停在心脏表面横向划动，按划过距离累加切口深度。
+    const sliceRaycaster = new THREE.Raycaster();
+    const slicePointer = new THREE.Vector2();
+    let lastSliceX: number | null = null;
+
+    function overHeart(event: PointerEvent): boolean {
+      if (!ready) return false;
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return false;
+      slicePointer.set(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1,
+      );
+      sliceRaycaster.setFromCamera(slicePointer, camera);
+      return sliceRaycaster.intersectObjects(sliceTargets, false).length > 0;
+    }
+
+    function onSliceMove(event: PointerEvent): void {
+      if (!scalpelRef.current || event.buttons !== 0) {
+        lastSliceX = null;
+        return;
+      }
+      if (!overHeart(event)) {
+        lastSliceX = null;
+        return;
+      }
+      if (lastSliceX !== null) {
+        const dx = Math.abs(event.clientX - lastSliceX);
+        if (dx >= 1) onSliceRef.current?.(Math.min(0.05, 0.0022 * dx + 0.0015));
+      }
+      lastSliceX = event.clientX;
+    }
+
+    function onSliceLeave(): void {
+      lastSliceX = null;
+    }
+
+    renderer.domElement.addEventListener("pointermove", onSliceMove);
+    renderer.domElement.addEventListener("pointerleave", onSliceLeave);
+
     scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x2a1016, 0.6));
     const key = new THREE.DirectionalLight(0xffe7d8, 2.6);
     key.position.set(-3.4, -4.8, 5.4);
@@ -378,23 +428,24 @@ export default function HeartScene({
       const aspectFit =
         camera.aspect < 1.28 ? Math.min(1.42, 1.28 / Math.max(camera.aspect, 0.55)) : 1;
       if (next === "left") {
-        // 左心视角：相机明显摆向左侧并推近，左房左室占据画面主体。
-        const target = new THREE.Vector3(0.32, -0.04, -0.02);
+        // 左心泵血机位：从患者左前上方斜看进左室腔，避开正对切口的平板感，
+        // 让左房、二尖瓣、左室纵深与室间隔同时进入画面。
+        const target = new THREE.Vector3(0.3, -0.02, -0.02);
         return {
           target,
           position: target
             .clone()
-            .add(new THREE.Vector3(2.75 * aspectFit, -4.9 * aspectFit, 1.3 * aspectFit)),
+            .add(new THREE.Vector3(2.9 * aspectFit, -3.6 * aspectFit, 2.6 * aspectFit)),
         };
       }
       if (next === "right") {
-        // 右心视角：镜像摆动，右房右室占据画面主体。
-        const target = new THREE.Vector3(-0.35, -0.08, -0.02);
+        // 右心泵血机位：镜像斜俯视，三尖瓣与右室腔作为画面主体。
+        const target = new THREE.Vector3(-0.32, -0.05, -0.02);
         return {
           target,
           position: target
             .clone()
-            .add(new THREE.Vector3(-2.75 * aspectFit, -4.9 * aspectFit, 1.3 * aspectFit)),
+            .add(new THREE.Vector3(-2.9 * aspectFit, -3.6 * aspectFit, 2.6 * aspectFit)),
         };
       }
       return {
@@ -503,6 +554,11 @@ export default function HeartScene({
       if (regurgPoints) regurgPoints.visible = enabled;
     }
 
+    function setScalpel(enabled: boolean): void {
+      renderer.domElement.classList.toggle("is-scalpel", enabled);
+      if (enabled) renderer.domElement.style.cursor = "";
+    }
+
     apiRef.current = {
       setPlaying,
       setSpeed,
@@ -512,7 +568,9 @@ export default function HeartScene({
       replay,
       setHighlightParts,
       setRegurgitation,
+      setScalpel,
     };
+    setScalpel(scalpelRef.current);
 
     function addLabel(
       text: string,
@@ -840,6 +898,7 @@ export default function HeartScene({
         }
         const mesh = new THREE.Mesh(geometry, material);
         mesh.userData.partId = part.id;
+        sliceTargets.push(mesh);
         if (part.id === "lv" || part.id === "rv" || part.id === "la" || part.id === "ra") {
           const cavityCenter = toVector(part.bounds[0])
             .applyMatrix4(norm)
@@ -1431,6 +1490,8 @@ export default function HeartScene({
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener("contextmenu", onContextMenu);
+      renderer.domElement.removeEventListener("pointermove", onSliceMove);
+      renderer.domElement.removeEventListener("pointerleave", onSliceLeave);
       controls.dispose();
       scene.environment = null;
       for (const resource of resources) resource.dispose();
@@ -1475,6 +1536,10 @@ export default function HeartScene({
   useEffect(() => {
     apiRef.current?.setRegurgitation(regurgitation);
   }, [regurgitation]);
+
+  useEffect(() => {
+    apiRef.current?.setScalpel(scalpel);
+  }, [scalpel]);
 
   if (!supported) {
     return (

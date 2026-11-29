@@ -143,6 +143,8 @@ function Browser({ catalog }: { catalog: Catalog }) {
   const [assistantWidth, setAssistantWidth] = useState<number | null>(null);
   const [viewportWidth, setViewportWidth] = useState(() => window.innerWidth);
   const [dockQuery, setDockQuery] = useState("");
+  const [dockCollapsed, setDockCollapsed] = useState(false);
+  const dockTimerRef = useRef<number | null>(null);
   const [turn, setTurn] = useState<{ id: string; token: number } | null>(null);
   const turnTokenRef = useRef(0);
   const composingRef = useRef(false);
@@ -152,6 +154,27 @@ function Browser({ catalog }: { catalog: Catalog }) {
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
+
+  // 进入时先亮出结构索引，约两秒后自动收进左缘，只留一条呼吸提示。
+  useEffect(() => {
+    dockTimerRef.current = window.setTimeout(() => setDockCollapsed(true), 2000);
+    return () => {
+      if (dockTimerRef.current !== null) window.clearTimeout(dockTimerRef.current);
+    };
+  }, []);
+
+  function expandDock(): void {
+    if (dockTimerRef.current !== null) {
+      window.clearTimeout(dockTimerRef.current);
+      dockTimerRef.current = null;
+    }
+    setDockCollapsed(false);
+  }
+
+  function scheduleDockCollapse(delay = 900): void {
+    if (dockTimerRef.current !== null) window.clearTimeout(dockTimerRef.current);
+    dockTimerRef.current = window.setTimeout(() => setDockCollapsed(true), delay);
+  }
 
   // 小心与信息卡并排：宽屏时把信息卡让到小心左侧；放不下时收回信息卡，避免互相遮挡。
   // 除小心自身宽度外，还要留出信息卡（24rem）和一块可看的心脏（约 30rem）。
@@ -341,66 +364,78 @@ function Browser({ catalog }: { catalog: Catalog }) {
                 onToggleTheme={toggleColorTheme}
                 layoutKey={`${selectedId !== null ? 1 : 0}:${ctOpen ? 1 : 0}:${assistantOpen ? 1 : 0}`}
                 overlayActive={ctOpen}
-                onSelect={(structure) => selectStructure(structure.id)}
+                onSelect={(structure) => selectFromIndex(structure.id)}
               />
             </Suspense>
           </SceneErrorBoundary>
         )}
       </section>
 
-      <aside className="scene-dock placard hud-panel" aria-labelledby="placard-heading">
-        <div className="placard-top">
-          <h2 id="placard-heading" className="visually-hidden">
-            结构索引
-          </h2>
-          <input
-            className="placard-search"
-            type="search"
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="如：左心室 / left ventricle / LV"
-            aria-label="按编号或名称查找结构"
-            value={dockQuery}
-            onCompositionStart={() => {
-              composingRef.current = true;
-            }}
-            onCompositionEnd={(event) => {
-              composingRef.current = false;
-              searchDock(event.currentTarget.value);
-            }}
-            onChange={(event) => {
-              if (composingRef.current) setDockQuery(event.target.value);
-              else searchDock(event.target.value);
-            }}
-          />
-          <button
-            type="button"
-            className="placard-theme-btn"
-            aria-pressed={colorTheme === "medical"}
-            onClick={toggleColorTheme}
-            title="在温润的医学写实色与高对比教学分区色之间切换"
-          >
-            {colorTheme === "medical" ? "写实色" : "分区色"}
-          </button>
+      <aside
+        className={`scene-dock placard${dockCollapsed ? " is-collapsed" : ""}`}
+        aria-labelledby="placard-heading"
+        onPointerEnter={expandDock}
+        onPointerLeave={() => scheduleDockCollapse(900)}
+        onFocusCapture={expandDock}
+        onBlurCapture={() => scheduleDockCollapse(1200)}
+      >
+        <span className="dock-peek" aria-hidden="true">
+          结构索引
+        </span>
+        <div className="dock-inner" inert={dockCollapsed}>
+          <div className="placard-top">
+            <h2 id="placard-heading" className="visually-hidden">
+              结构索引
+            </h2>
+            <input
+              className="placard-search"
+              type="search"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="如：左心室 / left ventricle / LV"
+              aria-label="按编号或名称查找结构"
+              value={dockQuery}
+              onCompositionStart={() => {
+                composingRef.current = true;
+              }}
+              onCompositionEnd={(event) => {
+                composingRef.current = false;
+                searchDock(event.currentTarget.value);
+              }}
+              onChange={(event) => {
+                if (composingRef.current) setDockQuery(event.target.value);
+                else searchDock(event.target.value);
+              }}
+            />
+            <button
+              type="button"
+              className="placard-theme-btn"
+              aria-pressed={colorTheme === "medical"}
+              onClick={toggleColorTheme}
+              title="在温润的医学写实色与高对比教学分区色之间切换"
+            >
+              {colorTheme === "medical" ? "写实色" : "分区色"}
+            </button>
+          </div>
+          <ul className="placard-index">
+            {structures.map((s) => (
+              <li key={s.id}>
+                <PlacardRow
+                  structure={s}
+                  active={s.id === selectedId}
+                  onHover={(hoverId) => setHoveredDockId(hoverId)}
+                  onPick={(id) => selectFromIndex(id)}
+                />
+              </li>
+            ))}
+          </ul>
+          {catalog.excluded.length > 0 && (
+            <p className="placard-note">
+              未纳入：{catalog.excluded.map((e) => `${e.id}（${e.reason}）`).join("；")}
+            </p>
+          )}
+          {attribution && <p className="placard-source">{attribution}</p>}
         </div>
-        <ul className="placard-index">
-          {structures.map((s) => (
-            <li key={s.id}>
-              <PlacardRow
-                structure={s}
-                active={s.id === selectedId}
-                onHover={(hoverId) => setHoveredDockId(hoverId)}
-                onPick={(id) => selectFromIndex(id)}
-              />
-            </li>
-          ))}
-        </ul>
-        {catalog.excluded.length > 0 && (
-          <p className="placard-note">
-            未纳入：{catalog.excluded.map((e) => `${e.id}（${e.reason}）`).join("；")}
-          </p>
-        )}
-        {attribution && <p className="placard-source">{attribution}</p>}
       </aside>
 
       {!selected && (

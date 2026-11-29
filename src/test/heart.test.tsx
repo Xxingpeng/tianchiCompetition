@@ -72,7 +72,7 @@ describe("整颗心脏的纯判据", () => {
     expect(faceTurnAngle({ x: 1, y: 0 }, { x: 0, y: 0 }, 0)).toBeNull();
   });
 
-  it("选中结构时其余部件进入顺序无关的 X 光抖动透明，悬停时适度提升覆盖率", () => {
+  it("选中结构时其余部件保持实心只压暗，悬停仅加一层中性微光，不用半透明或抖动网点", () => {
     expect(focusMaterialState(null, null, "lv")).toMatchObject({
       transparent: false,
       opacity: 1,
@@ -90,16 +90,18 @@ describe("整颗心脏的纯判据", () => {
     expect(focusMaterialState("lv", null, "myo")).toMatchObject({
       selected: false,
       transparent: false,
-      opacity: 0.35,
+      opacity: 1,
       depthWrite: true,
-      alphaHash: true,
+      alphaHash: false,
+      emissiveHex: 0x000000,
       renderOrder: 1,
     });
     expect(focusMaterialState("lv", "myo", "myo")).toMatchObject({
       transparent: false,
-      opacity: 0.6,
+      opacity: 1,
       depthWrite: true,
-      alphaHash: true,
+      alphaHash: false,
+      emissiveHex: 0x241a16,
     });
   });
 

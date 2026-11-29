@@ -183,24 +183,6 @@
   gap: 0.4rem;
 }
 
-.circ-class-btn,
-.circ-reveal-btn {
-  padding: 0.36rem 0.75rem;
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
-  font-size: 0.76rem;
-  cursor: pointer;
-}
-
-.circ-class-btn.is-on {
-  border-color: #fbbf24;
-  background: rgb(245 158 11 / 18%);
-  color: #fef3c7;
-}
-
 /* 中窄屏按需展开 3D 心脏对照按钮，桌面宽屏已有左右分栏故隐藏 */
 .circ-3d-toggle {
   display: none;
@@ -221,43 +203,73 @@
   color: #ffffff;
 }
 
-.circ-reveal-btn {
-  border-color: rgb(248 113 113 / 50%);
-  background: rgb(239 68 68 / 12%);
-  color: #ffe4e6;
-  font-weight: 600;
-}
-
 .circ-head h2 {
   margin: 0.15rem 0 0;
   font-size: clamp(1.05rem, 2vw, 1.4rem);
   letter-spacing: 0.01em;
 }
 
+.circ-cut-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
 .circ-cut-toggle {
-  padding: 0.5rem 0.95rem;
+  padding: 0.44rem 0.85rem;
   border: 1px solid #ef4444;
   border-radius: 0.35rem;
   background: #be123c;
   color: #ffffff;
   font: inherit;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 6px 20px rgb(190 18 60 / 38%);
+  box-shadow: 0 6px 18px rgb(190 18 60 / 32%);
 }
 
 .circ-cut-toggle:hover {
   background: #e11d48;
 }
 
-.circ-cut-toggle.is-open {
-  border-color: rgb(239 68 68 / 45%);
-  background: transparent;
-  color: #fecdd3;
-  font-weight: 600;
-  box-shadow: none;
+/* 手术刀：暗金描边工具键，拿起后显示刀形光标。 */
+.circ-scalpel {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid rgb(251 191 36 / 55%);
+  border-radius: 0.35rem;
+  background: rgb(245 158 11 / 10%);
+  color: #fde68a;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.circ-scalpel:hover {
+  background: rgb(245 158 11 / 20%);
+}
+
+.circ-scalpel.is-on {
+  border-color: #fbbf24;
+  background: #b45309;
+  color: #fff7ed;
+  box-shadow:
+    0 0 0 1px rgb(251 191 36 / 30%),
+    0 6px 18px rgb(245 158 11 / 25%);
+}
+
+/* 刀形光标：斜握的不锈钢手术刀，热点在刀尖。 */
+.heart-scene-canvas.is-scalpel {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M4 28 L15 17' stroke='%2331404e' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M14 18 L27 5 L30 8 L17 21 Z' fill='%23e8eef4' stroke='%236b7683' stroke-width='1'/%3E%3C/svg%3E")
+      30 4,
+    crosshair;
 }
 
 .circ-close {
@@ -982,12 +994,6 @@
     font-size: 0.96rem;
   }
 
-  .circ-class-btn,
-  .circ-reveal-btn {
-    padding: 0.28rem 0.58rem;
-    font-size: 0.7rem;
-  }
-
   .circ-close {
     padding: 0.28rem 0.55rem 0.28rem 0.7rem;
     font-size: 0.72rem;
@@ -1299,12 +1305,6 @@
   font-weight: 700;
 }
 
-.svg-q-mark {
-  fill: #fbbf24;
-  font-size: 12px;
-  font-weight: 700;
-}
-
 .svg-station-dot {
   cursor: pointer;
 }
@@ -1313,7 +1313,6 @@
   filter: drop-shadow(0 0 8px rgb(251 113 133 / 55%));
 }
 
-.diagram-classroom-card,
 .diagram-game-panel,
 .regurg-modal {
   padding: 0.85rem 1rem;
