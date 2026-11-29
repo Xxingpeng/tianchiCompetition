@@ -107,15 +107,6 @@ const RED = new THREE.Color(OXY_BLOOD);
 const BODY_POINT = new THREE.Vector3(0.42, 0.2, -1.5);
 const LUNG_LEFT = new THREE.Vector3(1.26, 0.38, 0.12);
 const LUNG_RIGHT = new THREE.Vector3(-1.26, 0.38, 0.12);
-// 剖开后露出的血容量实体：左心鲜红、右心蓝紫，湿润高光。
-// 血块不随剖切面裁切，但要整块退到切口以下——切口边缘露出心壁断面和室间隔，
-// 血液像盛在碗底，而不是一团鼓出切口的实心球。
-const BLOOD_CAST: Record<"la" | "lv" | "ra" | "rv", { color: number; emissive: number }> = {
-  la: { color: 0xda2c37, emissive: 0x4c060c },
-  lv: { color: 0xcd2631, emissive: 0x430509 },
-  ra: { color: 0x4e52a6, emissive: 0x0d0f3c },
-  rv: { color: 0x464b9c, emissive: 0x0b0d36 },
-};
 
 function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -208,32 +199,6 @@ function leafletShape(radius: number, halfWidth: number): THREE.ShapeGeometry {
   return geometry;
 }
 
-/** 给平滑后的心腔血块加低幅起伏，避免切口里出现光滑气球感（确定性噪声，构建一次即固定）。 */
-function roughenBloodGeometry(geometry: THREE.BufferGeometry): void {
-  const position = geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
-  const normal = geometry.getAttribute("normal") as THREE.BufferAttribute | undefined;
-  if (!position || !normal) return;
-  const vertex = new THREE.Vector3();
-  const direction = new THREE.Vector3();
-  for (let index = 0; index < position.count; index += 1) {
-    vertex.fromBufferAttribute(position, index);
-    direction.fromBufferAttribute(normal, index);
-    const wave =
-      Math.sin(vertex.x * 22 + vertex.y * 13) * Math.sin(vertex.y * 29 - vertex.z * 19) +
-      0.55 * Math.sin(vertex.x * 47 + vertex.z * 33 + 1.7) +
-      0.3 * Math.sin(vertex.x * 71 - vertex.y * 59 + vertex.z * 43);
-    const offset = 0.006 * wave;
-    position.setXYZ(
-      index,
-      vertex.x + direction.x * offset,
-      vertex.y + direction.y * offset,
-      vertex.z + direction.z * offset,
-    );
-  }
-  position.needsUpdate = true;
-  geometry.computeVertexNormals();
-}
-
 /**
  * 全屏 3D 循环演示：BP3D 平滑网格共用世界坐标，前面用滑动剖切面切开，
  * 四腔、程序化瓣膜、两圈粒子血流和心房/心室收缩都按同一个心动周期联动。
@@ -293,7 +258,6 @@ export default function HeartScene({
     const valveRigs: ValveRig[] = [];
     const flowLoops: FlowLoop[] = [];
     const labels: LabelEntry[] = [];
-    const bloodMeshes: THREE.Mesh[] = [];
     const vesselMaterials = new Map<string, THREE.MeshPhysicalMaterial>();
     const partHighlightMaterials = new Map<
       string,
@@ -414,21 +378,23 @@ export default function HeartScene({
       const aspectFit =
         camera.aspect < 1.28 ? Math.min(1.42, 1.28 / Math.max(camera.aspect, 0.55)) : 1;
       if (next === "left") {
-        const target = new THREE.Vector3(0.22, -0.02, -0.04);
+        // 左心视角：相机明显摆向左侧并推近，左房左室占据画面主体。
+        const target = new THREE.Vector3(0.32, -0.04, -0.02);
         return {
           target,
           position: target
             .clone()
-            .add(new THREE.Vector3(1.28 * aspectFit, -5.85 * aspectFit, 0.81 * aspectFit)),
+            .add(new THREE.Vector3(2.75 * aspectFit, -4.9 * aspectFit, 1.3 * aspectFit)),
         };
       }
       if (next === "right") {
-        const target = new THREE.Vector3(-0.3, -0.06, -0.04);
+        // 右心视角：镜像摆动，右房右室占据画面主体。
+        const target = new THREE.Vector3(-0.35, -0.08, -0.02);
         return {
           target,
           position: target
             .clone()
-            .add(new THREE.Vector3(-1.28 * aspectFit, -5.85 * aspectFit, 0.81 * aspectFit)),
+            .add(new THREE.Vector3(-2.75 * aspectFit, -4.9 * aspectFit, 1.3 * aspectFit)),
         };
       }
       return {
@@ -722,22 +688,20 @@ export default function HeartScene({
       }
       if (!Number.isFinite(yMin) || !Number.isFinite(yMax)) throw new Error("无法计算剖面范围");
       cutClosed = yMin - 0.04;
-      // 剖面沿 y（前后）方向推进：只切 30% 时仅掀开前壁表层，四腔和血流仍被遮住；
-      // 58% 能把前壁与心腔前缘一起剖到近中部，留下足够深度看清瓣膜、腱索与粒子流。
-      cutOpen = yMin + (yMax - yMin) * 0.58;
+      cutOpen = yMin + (yMax - yMin) * 0.46;
       clipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -cutClosed);
       const clip = [clipPlane];
 
       const myoBump = track(makeMyocardiumBumpTexture());
       const muscleMaterial = track(
         new THREE.MeshPhysicalMaterial({
-          color: 0xb04953,
+          color: 0xbf636b,
           roughness: 0.38,
           metalness: 0.02,
           clearcoat: 0.45,
           clearcoatRoughness: 0.28,
           sheen: 0.34,
-          sheenColor: new THREE.Color(0xd98f96),
+          sheenColor: new THREE.Color(0xe6a6ac),
           sheenRoughness: 0.55,
           bumpMap: myoBump,
           bumpScale: 0.009,
@@ -748,7 +712,7 @@ export default function HeartScene({
       );
       const muscleInnerMaterial = track(
         new THREE.MeshStandardMaterial({
-          color: 0x822f38,
+          color: 0x7e3a40,
           roughness: 0.8,
           metalness: 0,
           side: THREE.BackSide,
@@ -761,13 +725,13 @@ export default function HeartScene({
       );
       const atriumMaterial = track(
         new THREE.MeshPhysicalMaterial({
-          color: 0xbc565d,
+          color: 0xc47474,
           roughness: 0.4,
           metalness: 0,
           clearcoat: 0.5,
           clearcoatRoughness: 0.32,
           sheen: 0.3,
-          sheenColor: new THREE.Color(0xdc9a9c),
+          sheenColor: new THREE.Color(0xe3aaa4),
           sheenRoughness: 0.6,
           side: THREE.FrontSide,
           transparent: true,
@@ -779,7 +743,7 @@ export default function HeartScene({
       );
       const atriumInnerMaterial = track(
         new THREE.MeshStandardMaterial({
-          color: 0x9c464c,
+          color: 0xa55f63,
           roughness: 0.66,
           metalness: 0,
           side: THREE.BackSide,
@@ -790,6 +754,20 @@ export default function HeartScene({
           polygonOffsetUnits: 2,
         }),
       );
+      const cavityMaterial = track(
+        new THREE.MeshStandardMaterial({
+          color: 0x7e3a40,
+          roughness: 0.74,
+          metalness: 0,
+          side: THREE.DoubleSide,
+          clippingPlanes: clip,
+          envMapIntensity: 0.12,
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        }),
+      );
+
       atriaGroup = new THREE.Group();
       ventricleGroup = new THREE.Group();
       const staticGroup = new THREE.Group();
@@ -811,27 +789,7 @@ export default function HeartScene({
         } else if (part.id.startsWith("atrium-wall")) {
           material = atriumMaterial;
         } else if (part.id === "lv" || part.id === "rv" || part.id === "la" || part.id === "ra") {
-          const tint = BLOOD_CAST[part.id];
-          const blood = track(
-            new THREE.MeshPhysicalMaterial({
-              color: tint.color,
-              emissive: tint.emissive,
-              emissiveIntensity: 0.32,
-              roughness: 0.5,
-              metalness: 0,
-              clearcoat: 0.18,
-              clearcoatRoughness: 0.4,
-              sheen: 0.1,
-              sheenColor: new THREE.Color(tint.color).offsetHSL(0, 0.06, 0.12),
-              envMapIntensity: 0.5,
-              side: THREE.DoubleSide,
-              polygonOffset: true,
-              polygonOffsetFactor: -1,
-              polygonOffsetUnits: -1,
-            }),
-          );
-          roughenBloodGeometry(geometry);
-          material = blood;
+          material = track(cavityMaterial.clone());
         } else if (part.id.startsWith("papillary")) {
           material = muscleMaterial;
         } else if (part.group === "coronary") {
@@ -887,17 +845,12 @@ export default function HeartScene({
             .applyMatrix4(norm)
             .add(toVector(part.bounds[1]).applyMatrix4(norm))
             .multiplyScalar(0.5);
-          const inset = 0.84;
+          const inset = 0.94;
           mesh.scale.setScalar(inset);
           mesh.position.copy(cavityCenter).multiplyScalar(1 - inset);
-          // 剖切面沿 -y 方向掀开前壁：把血块整块后移，前缘停在切口下方一点点，
-          // 让切口边缘（心壁断面、室间隔）留在血面上方可见。
-          geometry.computeBoundingBox();
-          if (geometry.boundingBox) {
-            const front = inset * geometry.boundingBox.min.y + (1 - inset) * cavityCenter.y;
-            mesh.position.y += Math.max(0, cutOpen + 0.06 - front);
-          }
-          bloodMeshes.push(mesh);
+          // 心腔血容量实体只用于总览高亮，剖开后不再整块展示——血块会挡住心壁、
+          // 瓣膜和腔内血流，改由心壁内表面 + 粒子流表现血液。
+          mesh.visible = false;
         }
         const targetGroup =
           part.id === "ventricle-wall" ||
@@ -924,13 +877,12 @@ export default function HeartScene({
         const radius = stump.radius * scale;
         const thickness = Math.max(0.012, radius * 0.16);
         const depth = Math.max(0.02, radius * 0.34);
-        const ownerColor = new THREE.Color(part?.color ?? "#c47474");
         const group = new THREE.Group();
         group.position.copy(center);
         group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
         const rimMaterial = track(
           new THREE.MeshStandardMaterial({
-            color: ownerColor.clone().multiplyScalar(0.55),
+            color: new THREE.Color(part?.color ?? "#c47474").multiplyScalar(0.55),
             roughness: 0.72,
             metalness: 0,
             side: THREE.DoubleSide,
@@ -949,7 +901,7 @@ export default function HeartScene({
           ),
           track(
             new THREE.MeshStandardMaterial({
-              color: ownerColor.clone().multiplyScalar(0.3),
+              color: 0x3a1a20,
               roughness: 0.85,
               metalness: 0,
               side: THREE.BackSide,
@@ -965,7 +917,7 @@ export default function HeartScene({
           track(new THREE.CircleGeometry(radius - thickness, 40)),
           track(
             new THREE.MeshStandardMaterial({
-              color: ownerColor.clone().multiplyScalar(0.14),
+              color: 0x241018,
               roughness: 0.9,
               metalness: 0,
               side: THREE.DoubleSide,
@@ -1173,7 +1125,7 @@ export default function HeartScene({
       const coreMaterial = track(
         new THREE.PointsMaterial({
           color: 0xffffff,
-          size: 0.068,
+          size: 0.08,
           map: glow,
           vertexColors: true,
           transparent: true,
@@ -1185,11 +1137,11 @@ export default function HeartScene({
       const haloMaterial = track(
         new THREE.PointsMaterial({
           color: 0xffffff,
-          size: 0.17,
+          size: 0.19,
           map: glow,
           vertexColors: true,
           transparent: true,
-          opacity: 0.18,
+          opacity: 0.22,
           depthWrite: false,
           blending: THREE.AdditiveBlending,
           sizeAttenuation: true,
@@ -1302,7 +1254,6 @@ export default function HeartScene({
 
       openCurrent = openTarget;
       applyClip();
-      for (const blood of bloodMeshes) blood.visible = openCurrent > 0.015;
       applyGhost(focusNow);
       applyPartHighlights();
       applyFocus(focusNow, true);
@@ -1372,8 +1323,6 @@ export default function HeartScene({
           applyClip();
           updateLabels();
         }
-        const showBlood = openCurrent > 0.015;
-        for (const blood of bloodMeshes) blood.visible = showBlood;
 
         const point = new THREE.Vector3();
         const color = new THREE.Color();
