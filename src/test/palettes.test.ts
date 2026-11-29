@@ -4,7 +4,6 @@ import rawManifest from "../../public/assets/circulation/manifest.json";
 import {
   computeHudSafeRect,
   computeStageFraming,
-  createSmoothAuricleGeometry,
   ensureProceduralUVs,
   fitDistanceToSafeZone,
   makeMyocardiumBumpTexture,
@@ -49,7 +48,8 @@ describe("双套解剖配色与平滑网格映射（palettes）", () => {
       const files = SMOOTH_HEART_BINDINGS[s.id];
       expect(files).toBeDefined();
       if (s.id === "lxa") {
-        expect(files).toHaveLength(0);
+        // 左心耳由标注体素生成，是 circulation/ 下的独立资产而不进 manifest 部件表
+        expect(files).toEqual(["assets/circulation/lxa.glb"]);
       } else {
         expect(files?.length).toBeGreaterThan(0);
         for (const f of files ?? []) {
@@ -76,7 +76,7 @@ describe("双套解剖配色与平滑网格映射（palettes）", () => {
   });
 });
 
-describe("程序化心肌肌理与平滑左心耳几何（bioSurface）", () => {
+describe("程序化心肌肌理与 HUD 安全区（bioSurface）", () => {
   it("ensureProceduralUVs 为无 UV 几何体生成有限且范围合理的连续 UV", () => {
     const box = new THREE.BoxGeometry(20, 30, 40);
     box.deleteAttribute("uv");
@@ -93,31 +93,6 @@ describe("程序化心肌肌理与平滑左心耳几何（bioSurface）", () => 
       expect(Number.isFinite(uv?.getY(i))).toBe(true);
     }
     box.dispose();
-  });
-
-  it("createSmoothAuricleGeometry 生成带平滑法线与 UV 的高细分左心耳雕塑网格", () => {
-    const la = manifest.parts.find((p) => p.id === "atrium-wall-left");
-    const pa = manifest.parts.find((p) => p.id === "pulmonary-trunk");
-    expect(la).toBeDefined();
-    expect(pa).toBeDefined();
-
-    if (la && pa) {
-      const geom = createSmoothAuricleGeometry(la.bounds, pa.bounds);
-      const pos = geom.getAttribute("position");
-      const normal = geom.getAttribute("normal");
-      const uv = geom.getAttribute("uv");
-
-      expect(pos.count).toBeGreaterThan(1000);
-      expect(normal.count).toBe(pos.count);
-      expect(uv.count).toBe(pos.count);
-
-      geom.computeBoundingBox();
-      const size = geom.boundingBox?.getSize(new THREE.Vector3());
-      expect(size?.x).toBeGreaterThan(10);
-      expect(size?.y).toBeGreaterThan(20);
-      expect(size?.z).toBeGreaterThan(10);
-      geom.dispose();
-    }
   });
 
   it("makeMyocardiumBumpTexture 创建可平铺的 128×128 CanvasTexture", () => {
@@ -286,5 +261,21 @@ describe("程序化心肌肌理与平滑左心耳几何（bioSurface）", () => 
       buttons: { x: 886, y: 712, width: 280, height: 40 },
     });
     expect(desktopDetailSafe).toEqual({ left: 336, right: 872, top: 40, bottom: 698 });
+  });
+
+  it("助手面板打开且详情关闭时，安全区为心脏让出面板占用的右侧或底部区域", () => {
+    // 宽屏：右下角浮层面板只挡右侧一列
+    const wide = computeHudSafeRect(1440, 900, {
+      assistant: { x: 1080, y: 240, width: 336, height: 560 },
+    });
+    expect(wide.right).toBeLessThanOrEqual(1072);
+    expect(wide.left).toBe(12);
+
+    // 窄屏：面板几乎铺满底部，心脏留在上方可见区
+    const narrow = computeHudSafeRect(390, 844, {
+      assistant: { x: 16, y: 300, width: 358, height: 476 },
+    });
+    expect(narrow.bottom).toBeLessThanOrEqual(292);
+    expect(narrow.top).toBe(40);
   });
 });

@@ -22,6 +22,7 @@ import {
   type SceneFocus,
 } from "../data/heartScene";
 import { hasWebGL } from "../data/webgl";
+import { useModalA11y } from "../hooks/useModalA11y";
 import { CirculationDiagram2D } from "./CirculationDiagram2D";
 import { SceneErrorBoundary } from "./SceneErrorBoundary";
 
@@ -84,9 +85,12 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
   const [regurgitation, setRegurgitation] = useState(false);
   const [regurgPromptOpen, setRegurgPromptOpen] = useState(false);
   const [regurgChoice, setRegurgChoice] = useState<string | null>(null);
+  const regurgModalRef = useRef<HTMLDivElement>(null);
   const [copyCollapsed, setCopyCollapsed] = useState(false);
   // 中窄屏下在 2D 主导模式（rbc/sketch/oxygen）默认先突出 2D 互动区，点「去 3D 核对」或开关再展开 3D 对照。
   const [narrow3DOpen, setNarrow3DOpen] = useState(false);
+
+  useModalA11y(regurgModalRef, regurgPromptOpen, () => setRegurgPromptOpen(false));
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -495,7 +499,14 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
 
         {/* 二尖瓣反流实验猜想弹窗 */}
         {regurgPromptOpen && (
-          <div className="regurg-modal" role="dialog" aria-label="二尖瓣关闭不全实验猜想">
+          <div
+            className="regurg-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="二尖瓣关闭不全实验猜想"
+            ref={regurgModalRef}
+            tabIndex={-1}
+          >
             <h4>{REGURGITATION_HYPOTHESIS.prompt}</h4>
             <div className="regurg-options">
               {REGURGITATION_HYPOTHESIS.options.map((opt) => (

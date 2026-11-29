@@ -8,6 +8,7 @@ import {
   focusedColor,
   isTap,
   partColor,
+  viewerCommandForKey,
 } from "../data/heart";
 import { structure } from "./fixtures";
 
@@ -71,31 +72,50 @@ describe("整颗心脏的纯判据", () => {
     expect(faceTurnAngle({ x: 1, y: 0 }, { x: 0, y: 0 }, 0)).toBeNull();
   });
 
-  it("选中结构时其余部件进入 X 光半透明退让，悬停时适度提亮", () => {
+  it("选中结构时其余部件进入顺序无关的 X 光抖动透明，悬停时适度提升覆盖率", () => {
     expect(focusMaterialState(null, null, "lv")).toMatchObject({
       transparent: false,
       opacity: 1,
       depthWrite: true,
+      alphaHash: false,
     });
     expect(focusMaterialState("lv", null, "lv")).toMatchObject({
       selected: true,
       transparent: false,
       opacity: 1,
       depthWrite: true,
+      alphaHash: false,
       renderOrder: 2,
     });
     expect(focusMaterialState("lv", null, "myo")).toMatchObject({
       selected: false,
-      transparent: true,
-      opacity: 0.15,
-      depthWrite: false,
+      transparent: false,
+      opacity: 0.35,
+      depthWrite: true,
+      alphaHash: true,
       renderOrder: 1,
     });
     expect(focusMaterialState("lv", "myo", "myo")).toMatchObject({
-      transparent: true,
-      opacity: 0.42,
-      depthWrite: false,
+      transparent: false,
+      opacity: 0.6,
+      depthWrite: true,
+      alphaHash: true,
     });
+  });
+
+  it("键盘操作与拖拽/滚轮等价：方向键旋转、加减缩放、R 复位、X 透视、P 暂停", () => {
+    expect(viewerCommandForKey("ArrowLeft")).toEqual({ type: "orbit", left: Math.PI / 18, up: 0 });
+    expect(viewerCommandForKey("ArrowDown")).toEqual({
+      type: "orbit",
+      left: 0,
+      up: -Math.PI / 18,
+    });
+    expect(viewerCommandForKey("+")).toEqual({ type: "dolly", factor: 0.85 });
+    expect(viewerCommandForKey("-")).toEqual({ type: "dolly", factor: 1.18 });
+    expect(viewerCommandForKey("R")).toEqual({ type: "reset" });
+    expect(viewerCommandForKey("x")).toEqual({ type: "toggle-xray" });
+    expect(viewerCommandForKey("P")).toEqual({ type: "toggle-pulse" });
+    expect(viewerCommandForKey("Tab")).toBeNull();
   });
 });
 

@@ -872,12 +872,13 @@ export default function HeartScene({
         const radius = stump.radius * scale;
         const thickness = Math.max(0.012, radius * 0.16);
         const depth = Math.max(0.02, radius * 0.34);
+        const ownerColor = new THREE.Color(part?.color ?? "#c47474");
         const group = new THREE.Group();
         group.position.copy(center);
         group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
         const rimMaterial = track(
           new THREE.MeshStandardMaterial({
-            color: new THREE.Color(part?.color ?? "#c47474").multiplyScalar(0.55),
+            color: ownerColor.clone().multiplyScalar(0.55),
             roughness: 0.72,
             metalness: 0,
             side: THREE.DoubleSide,
@@ -896,7 +897,7 @@ export default function HeartScene({
           ),
           track(
             new THREE.MeshStandardMaterial({
-              color: 0x3a1a20,
+              color: ownerColor.clone().multiplyScalar(0.3),
               roughness: 0.85,
               metalness: 0,
               side: THREE.BackSide,
@@ -912,7 +913,7 @@ export default function HeartScene({
           track(new THREE.CircleGeometry(radius - thickness, 40)),
           track(
             new THREE.MeshStandardMaterial({
-              color: 0x241018,
+              color: ownerColor.clone().multiplyScalar(0.14),
               roughness: 0.9,
               metalness: 0,
               side: THREE.DoubleSide,

@@ -26,13 +26,15 @@ export interface FocusMaterialState {
   transparent: boolean;
   opacity: number;
   depthWrite: boolean;
+  alphaHash: boolean;
   emissiveHex: number;
   renderOrder: number;
 }
 
 /**
- * 选中结构的 X 光半透明聚焦状态：未选中结构退让至 0.15 透明度并关闭 depthWrite，
- * 让内部心腔与血管接口清晰可见；悬停未选中件时略微抬升便于预览点选。
+ * 选中结构的 X 光半透明聚焦状态：未选中结构退让至 0.35 覆盖率，用 alphaHash 做
+ * 顺序无关的抖动透明——仍写深度、不开 blending，层层叠叠的心腔不会出现排序伪影；
+ * 悬停未选中件时略微抬升便于预览点选。
  */
 export function focusMaterialState(
   selectedId: string | null,
@@ -45,6 +47,7 @@ export function focusMaterialState(
       transparent: false,
       opacity: 1,
       depthWrite: true,
+      alphaHash: false,
       emissiveHex: hoveredId === structureId ? 0x1e293b : 0x000000,
       renderOrder: hoveredId === structureId ? 2 : 1,
     };
@@ -56,18 +59,60 @@ export function focusMaterialState(
       transparent: false,
       opacity: 1,
       depthWrite: true,
+      alphaHash: false,
       emissiveHex: 0x2a1215,
       renderOrder: 2,
     };
   }
   return {
     selected: false,
-    transparent: true,
-    opacity: hoveredId === structureId ? 0.42 : 0.15,
-    depthWrite: false,
+    transparent: false,
+    opacity: hoveredId === structureId ? 0.6 : 0.35,
+    depthWrite: true,
+    alphaHash: true,
     emissiveHex: hoveredId === structureId ? 0x162436 : 0x000000,
     renderOrder: 1,
   };
+}
+
+export type ViewerCommand =
+  | { type: "orbit"; left: number; up: number }
+  | { type: "dolly"; factor: number }
+  | { type: "reset" }
+  | { type: "toggle-xray" }
+  | { type: "toggle-pulse" };
+
+export const ORBIT_STEP_RAD = Math.PI / 18;
+
+/** 键盘操作映射：画布聚焦后提供与拖拽/滚轮等价的替代操作。 */
+export function viewerCommandForKey(key: string, step = ORBIT_STEP_RAD): ViewerCommand | null {
+  switch (key) {
+    case "ArrowLeft":
+      return { type: "orbit", left: step, up: 0 };
+    case "ArrowRight":
+      return { type: "orbit", left: -step, up: 0 };
+    case "ArrowUp":
+      return { type: "orbit", left: 0, up: step };
+    case "ArrowDown":
+      return { type: "orbit", left: 0, up: -step };
+    case "+":
+    case "=":
+      return { type: "dolly", factor: 0.85 };
+    case "-":
+    case "_":
+      return { type: "dolly", factor: 1.18 };
+    case "r":
+    case "R":
+      return { type: "reset" };
+    case "x":
+    case "X":
+      return { type: "toggle-xray" };
+    case "p":
+    case "P":
+      return { type: "toggle-pulse" };
+    default:
+      return null;
+  }
 }
 
 /** 位移不超过这个像素数才算"点击部件"，否则算拖拽旋转。 */

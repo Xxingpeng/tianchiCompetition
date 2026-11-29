@@ -147,6 +147,22 @@ describe("CirculationDemo", () => {
     expect(screen.getByText(/完全正确！O₂ 穿过毛细血管壁进入小腿肌肉细胞供能/)).toBeInTheDocument();
   });
 
+  it("反流猜想弹窗是真正的模态层：焦点进入弹窗，Esc 只关闭弹窗而不退出演示", async () => {
+    const user = userEvent.setup();
+    render(<CirculationDemo onClose={() => undefined} />);
+
+    await user.click(screen.getByRole("button", { name: /模拟二尖瓣关闭不全/ }));
+    const dialog = screen.getByRole("dialog", { name: "二尖瓣关闭不全实验猜想" });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+    expect(document.body.style.overflow).toBe("hidden");
+
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByRole("dialog", { name: "二尖瓣关闭不全实验猜想" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "心脏怎样把血泵向全身" })).toBeInTheDocument();
+  });
+
   it("系统偏好减动效时默认停在暂停状态", () => {
     vi.stubGlobal("matchMedia", (query: string) => ({
       matches: query.includes("prefers-reduced-motion"),
@@ -176,6 +192,31 @@ describe("小心科学闯关弹窗", () => {
     await user.click(screen.getByRole("button", { name: /去血液循环演示亲眼验证/ }));
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onLaunch).toHaveBeenCalledWith("rbc");
+  });
+
+  it("打开后焦点进入弹窗、背景 inert、body 锁滚动，关闭时归还焦点", async () => {
+    const trigger = document.createElement("button");
+    trigger.textContent = "背景触发器";
+    document.body.appendChild(trigger);
+    trigger.focus();
+    const onClose = vi.fn();
+    const user = userEvent.setup();
+    const { unmount } = render(<QuizModal onClose={onClose} onLaunchCirculation={vi.fn()} />);
+
+    const dialog = screen.getByRole("dialog");
+    await waitFor(() => expect(screen.getByRole("button", { name: "关闭科学闯关" })).toHaveFocus());
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(trigger.closest("[inert]")).not.toBeNull();
+
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    unmount();
+    expect(trigger.closest("[inert]")).toBeNull();
+    expect(document.body.style.overflow).toBe("");
+    expect(trigger).toHaveFocus();
+    trigger.remove();
   });
 });
 

@@ -115,6 +115,16 @@ describe("CtViewer", () => {
     expect(onIndex).toHaveBeenCalledWith(48);
   });
 
+  it("滚轮翻层并真正 preventDefault，不让页面跟着滚动", () => {
+    const { onIndex } = renderViewer({ index: 30 });
+    const stack = document.querySelector(".ct-stack");
+    expect(stack).not.toBeNull();
+    // 返回 false 表示事件已被取消默认行为（原生非 passive 监听器生效）
+    const allowed = fireEvent.wheel(stack!, { deltaY: 120 });
+    expect(allowed).toBe(false);
+    expect(onIndex).toHaveBeenCalledWith(31);
+  });
+
   it("切窗与点选本层可见结构都回调父组件", async () => {
     const user = userEvent.setup();
     const { onWindow, onSelect } = renderViewer();

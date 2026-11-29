@@ -52,7 +52,7 @@ export function resolveStructureColor(
 
 /**
  * 首页 1–9 号结构对应的高精度平滑 BP3D 网格路径（位于 public/assets/circulation/）。
- * `lxa`（左心耳）BP3D 原始包未单列，由前端基于左心房真实毫米包围盒生成平滑雕塑网格。
+ * `lxa`（左心耳）由标注体素 marching cubes 生成后与其它部件共用 BP3D 世界变换与 Taubin 抛光。
  */
 export const SMOOTH_HEART_BINDINGS: Readonly<Record<string, readonly string[]>> = {
   myo: ["assets/circulation/ventricle-wall.glb"],
@@ -68,7 +68,7 @@ export const SMOOTH_HEART_BINDINGS: Readonly<Record<string, readonly string[]>> 
     "assets/circulation/pv-left-inferior.glb",
     "assets/circulation/pv-right-inferior.glb",
   ],
-  lxa: [],
+  lxa: ["assets/circulation/lxa.glb"],
 };
 
 export interface ReferenceHeartPart {

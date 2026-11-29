@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { MASCOT_QUIZ_BANK } from "../data/circulationLoop";
+import { useModalA11y } from "../hooks/useModalA11y";
 
 interface Props {
   onClose: () => void;
@@ -8,26 +9,11 @@ interface Props {
 
 /** “小心考官”不计时科学闯关弹窗：聚焦因果理解与常见误区纠偏。 */
 export function QuizModal({ onClose, onLaunchCirculation }: Props) {
-  const closeRef = useRef<HTMLButtonElement>(null);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const [pickedById, setPickedById] = useState<Record<string, string>>({});
 
-  useEffect(() => {
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const timer = window.setTimeout(() => closeRef.current?.focus(), 0);
-    function onKey(event: KeyboardEvent): void {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("keydown", onKey);
-      previous?.focus();
-    };
-  }, [onClose]);
+  useModalA11y(backdropRef, true, onClose);
 
   const question = MASCOT_QUIZ_BANK[index] ?? MASCOT_QUIZ_BANK[0]!;
   const picked = pickedById[question.id];
@@ -35,7 +21,13 @@ export function QuizModal({ onClose, onLaunchCirculation }: Props) {
   const correctCount = MASCOT_QUIZ_BANK.filter((q) => pickedById[q.id] === q.correctId).length;
 
   return (
-    <div className="quiz-backdrop" role="presentation" onClick={onClose}>
+    <div
+      className="quiz-backdrop"
+      role="presentation"
+      ref={backdropRef}
+      tabIndex={-1}
+      onClick={onClose}
+    >
       <section
         className="quiz-modal hud-panel"
         role="dialog"
@@ -51,7 +43,6 @@ export function QuizModal({ onClose, onLaunchCirculation }: Props) {
             </h2>
           </div>
           <button
-            ref={closeRef}
             type="button"
             className="detail-close"
             aria-label="关闭科学闯关"

@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import {
   computeHudSafeRect,
   computeStageFraming,
-  createSmoothAuricleGeometry,
   ensureProceduralUVs,
   fitDistanceToSafeZone,
   makeMyocardiumBumpTexture,
@@ -13,7 +12,14 @@ import {
   type RelativeRect,
   type SafeRect,
 } from "../data/bioSurface";
-import { faceTurnAngle, focusMaterialState, focusedColor, isTap, partColor } from "../data/heart";
+import {
+  faceTurnAngle,
+  focusMaterialState,
+  focusedColor,
+  isTap,
+  partColor,
+  viewerCommandForKey,
+} from "../data/heart";
 import { fetchHeartManifest, type HeartManifest, type Vec3 } from "../data/heartScene";
 import {
   REFERENCE_HEART_PARTS,
@@ -56,6 +62,7 @@ interface SyncAppearanceOptions {
 
 interface SceneApi {
   dolly: (factor: number) => void;
+  orbit: (left: number, up: number) => void;
   reset: () => void;
   refit: (force?: boolean) => void;
   syncAppearance: (options: SyncAppearanceOptions) => void;
@@ -123,10 +130,16 @@ function createLightweightBioMaterial(
   });
 }
 
+function applyAlphaHash(material: THREE.Material, enabled: boolean): void {
+  if (material.alphaHash === enabled) return;
+  material.alphaHash = enabled;
+  material.needsUpdate = true;
+}
+
 /**
  * 首页高精度平滑 3D 心脏：
  * - 采用 BP3D 平滑解剖网格（无 96³ 体素台阶纹），整合完整 4 支肺静脉、上/下腔静脉、冠状血管网与空心大血管管口；
- * - 左心耳按左心房真实包围盒平滑雕塑贴合；
+ * - 左心耳与其它部件一样来自同一份标注体素的网格；
  * - 支持程序化心肌纤维凹凸肌理、X 光半透明聚焦、全景心腔透视开关与写实色/分区色即时切换。
  */
 export function HeartModel({
@@ -301,7 +314,8 @@ export function HeartModel({
     const stumpGroups: {
       ownerId: string;
       rimMaterial: THREE.MeshStandardMaterial;
-      innerMaterials: THREE.MeshStandardMaterial[];
+      sleeveMaterial: THREE.MeshStandardMaterial;
+      lumenMaterial: THREE.MeshStandardMaterial;
       group: THREE.Group;
     }[] = [];
 
@@ -349,8 +363,7 @@ export function HeartModel({
       const shell = hostNode.closest(".scene-shell");
       if (!shell) return computeHudSafeRect(w, h, {});
 
-      const visibleRelativeRect = (selector: string): RelativeRect | null => {
-        const el = shell.querySelector(selector);
+      const visibleRelativeRect = (el: Element | null): RelativeRect | null => {
         if (!(el instanceof HTMLElement)) return null;
         const style = window.getComputedStyle(el);
         if (style.display === "none" || style.visibility === "hidden") return null;
@@ -365,11 +378,13 @@ export function HeartModel({
       };
 
       return computeHudSafeRect(w, h, {
-        dock: visibleRelativeRect(".scene-dock"),
-        detail: visibleRelativeRect(".detail-panel"),
-        actions: visibleRelativeRect(".scene-actions"),
-        status: visibleRelativeRect(".heart-status"),
-        buttons: visibleRelativeRect(".heart-buttons"),
+        dock: visibleRelativeRect(shell.querySelector(".scene-dock")),
+        detail: visibleRelativeRect(shell.querySelector(".detail-panel")),
+        actions: visibleRelativeRect(shell.querySelector(".scene-actions")),
+        status: visibleRelativeRect(shell.querySelector(".heart-status")),
+        buttons: visibleRelativeRect(shell.querySelector(".heart-buttons")),
+        // 助手是 .scene-shell 的兄弟节点，打开时可能盖住心脏右下角。
+        assistant: visibleRelativeRect(document.querySelector(".assistant-panel")),
       });
     }
 
@@ -561,13 +576,14 @@ export function HeartModel({
         const tint = partColor(id, structureId, base);
         let matState = focusMaterialState(id, activeHoverId, structureId);
 
-        // 全景心腔透视开启且未单选某结构时，把心肌外壳降为 0.22 半透明，露出内部左右心室与乳头肌。
+        // 全景心腔透视开启且未单选某结构时，把心肌外壳降为 0.32 覆盖率，露出内部左右心室与乳头肌。
         if (id === null && xray && structureId === "myo") {
           matState = {
             selected: false,
-            transparent: true,
-            opacity: activeHoverId === "myo" ? 0.38 : 0.2,
-            depthWrite: false,
+            transparent: false,
+            opacity: activeHoverId === "myo" ? 0.5 : 0.32,
+            depthWrite: true,
+            alphaHash: true,
             emissiveHex: 0x000000,
             renderOrder: 1,
           };
@@ -585,6 +601,7 @@ export function HeartModel({
             material.transparent = matState.transparent;
             material.needsUpdate = true;
           }
+          applyAlphaHash(material, matState.alphaHash);
           material.opacity = matState.opacity;
           material.depthWrite = matState.depthWrite;
           material.emissive.setHex(matState.emissiveHex);
@@ -613,6 +630,7 @@ export function HeartModel({
           mat.transparent = raState.transparent;
           mat.needsUpdate = true;
         }
+        applyAlphaHash(mat, raState.alphaHash);
         mat.opacity = raState.opacity;
         mat.depthWrite = raState.depthWrite;
       }
@@ -622,33 +640,42 @@ export function HeartModel({
       for (const item of coronaryMeshes) {
         const hex = item.kind === "arteries" ? refColors.coronaryArteries : refColors.coronarySinus;
         item.material.color.set(id === null ? hex : partColor(id, "myo", hex));
-        if (item.material.transparent !== myoDimmed) {
-          item.material.transparent = myoDimmed;
+        if (item.material.transparent !== false) {
+          item.material.transparent = false;
           item.material.needsUpdate = true;
         }
-        item.material.opacity = myoDimmed ? 0.14 : 1;
-        item.material.depthWrite = !myoDimmed;
+        applyAlphaHash(item.material, myoDimmed);
+        item.material.opacity = myoDimmed ? 0.35 : 1;
+        item.material.depthWrite = true;
       }
 
-      // 大血管空心断口随对应血管同步显隐/半透明退让
+      // 大血管空心断口随对应血管同步显隐/半透明退让；内壁与腔底取所属血管色的深浅两级
       for (const stump of stumpGroups) {
         const ownerBase =
           stump.ownerId === "ra" ? refColors.venaCava : (palette.get(stump.ownerId) ?? "#cf6a5c");
         const ownerState = focusMaterialState(id, activeHoverId, stump.ownerId);
-        stump.rimMaterial.color.set(ownerBase).multiplyScalar(0.62);
+        const ownerColor = new THREE.Color(ownerBase);
+        stump.rimMaterial.color.copy(ownerColor).multiplyScalar(0.62);
+        stump.sleeveMaterial.color.copy(ownerColor).multiplyScalar(0.3);
+        stump.lumenMaterial.color.copy(ownerColor).multiplyScalar(0.14);
+
+        stump.rimMaterial.opacity = ownerState.opacity;
         if (stump.rimMaterial.transparent !== ownerState.transparent) {
           stump.rimMaterial.transparent = ownerState.transparent;
           stump.rimMaterial.needsUpdate = true;
         }
-        stump.rimMaterial.opacity = ownerState.opacity;
+        applyAlphaHash(stump.rimMaterial, ownerState.alphaHash);
         stump.rimMaterial.depthWrite = ownerState.depthWrite;
-        for (const inner of stump.innerMaterials) {
-          if (inner.transparent !== ownerState.transparent) {
-            inner.transparent = ownerState.transparent;
+
+        const innerOpaque = ownerState.selected || id === null;
+        for (const inner of [stump.sleeveMaterial, stump.lumenMaterial]) {
+          inner.opacity = innerOpaque ? 1 : 0.25;
+          if (inner.transparent) {
+            inner.transparent = false;
             inner.needsUpdate = true;
           }
-          inner.opacity = ownerState.selected || id === null ? 1 : 0.12;
-          inner.depthWrite = ownerState.depthWrite;
+          applyAlphaHash(inner, !innerOpaque);
+          inner.depthWrite = true;
         }
       }
 
@@ -660,6 +687,13 @@ export function HeartModel({
       dolly: (factor: number) => {
         userMoved = true;
         camera.position.sub(controls.target).multiplyScalar(factor).add(controls.target);
+        controls.update();
+        renderer.render(scene, camera);
+      },
+      orbit: (left: number, up: number) => {
+        userMoved = true;
+        controls.rotateLeft(left);
+        controls.rotateUp(up);
         controls.update();
         renderer.render(scene, camera);
       },
@@ -827,19 +861,10 @@ export function HeartModel({
       }
       if (cancelled) return;
 
-      const laPart = manifest?.parts.find((p) => p.id === "atrium-wall-left");
-      const paPart = manifest?.parts.find((p) => p.id === "pulmonary-trunk");
-
-      // 1. 加载 1–9 号核心结构的高精度平滑网格（左心耳走平滑雕塑生成）
+      // 1. 加载 1–9 号核心结构的高精度平滑网格
       const loadedParts = await Promise.all(
         initialStructures.map(async (structure) => {
           const smoothFiles = manifest ? SMOOTH_HEART_BINDINGS[structure.id] : undefined;
-          if (structure.id === "lxa" && manifest && laPart && paPart) {
-            const group = new THREE.Group();
-            const auricleGeo = createSmoothAuricleGeometry(laPart.bounds, paPart.bounds);
-            group.add(new THREE.Mesh(auricleGeo));
-            return { structure, part: group };
-          }
           if (smoothFiles && smoothFiles.length > 0) {
             const groups = await Promise.all(smoothFiles.map((file) => loadGltfGroup(`/${file}`)));
             const container = new THREE.Group();
@@ -1016,7 +1041,8 @@ export function HeartModel({
           stumpGroups.push({
             ownerId,
             rimMaterial,
-            innerMaterials: [sleeveMaterial, lumenMaterial],
+            sleeveMaterial,
+            lumenMaterial,
             group,
           });
           pivot.add(group);
@@ -1093,32 +1119,38 @@ export function HeartModel({
     status,
   ]);
 
-  // 「总览 ↔ 详情」或「退出 CT / 助手抽屉」引起可见安全区变化时，强制重算居中与视距，并监听浮层高度变化。
+  // 「总览 ↔ 详情」、助手/CT 抽屉或窗口尺寸引起可见安全区变化时，重算居中与视距；
+  // 同一帧内的多次触发合并成一次 rAF，避免浮层过渡期间反复 frameHome 造成画面抖动。
   const hasDetail = selectedId !== null;
   useEffect(() => {
     if (status.kind !== "ready" || overlayActive) return;
     overlayActiveRef.current = false;
-    apiRef.current?.refit(true);
-    const rafId = requestAnimationFrame(() => apiRef.current?.refit(true));
-    const t1 = window.setTimeout(() => apiRef.current?.refit(true), 80);
-    const t2 = window.setTimeout(() => apiRef.current?.refit(true), 260);
 
-    const shell = hostRef.current?.closest(".scene-shell");
-    let hudObserver: ResizeObserver | null = null;
-    if (shell && typeof ResizeObserver !== "undefined") {
-      hudObserver = new ResizeObserver(() => {
-        if (!overlayActiveRef.current) apiRef.current?.refit(false);
+    let frame = 0;
+    const refitNextFrame = (force: boolean): void => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!overlayActiveRef.current) apiRef.current?.refit(force);
       });
-      const dock = shell.querySelector(".scene-dock");
-      const detail = shell.querySelector(".detail-panel");
-      if (dock) hudObserver.observe(dock);
-      if (detail) hudObserver.observe(detail);
+    };
+    refitNextFrame(true);
+
+    let hudObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      hudObserver = new ResizeObserver(() => refitNextFrame(false));
+      const shell = hostRef.current?.closest(".scene-shell");
+      const targets = [
+        shell?.querySelector(".scene-dock"),
+        shell?.querySelector(".detail-panel"),
+        document.querySelector(".assistant-panel"),
+      ];
+      for (const node of targets) {
+        if (node instanceof Element) hudObserver.observe(node);
+      }
     }
 
     return () => {
-      cancelAnimationFrame(rafId);
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
+      cancelAnimationFrame(frame);
       hudObserver?.disconnect();
     };
   }, [hasDetail, layoutKey, overlayActive, status]);
@@ -1140,15 +1172,38 @@ export function HeartModel({
   );
   const degraded = !supported || status.kind === "failed";
 
+  const handleViewerKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    const command = viewerCommandForKey(event.key);
+    if (!command || status.kind !== "ready") return;
+    event.preventDefault();
+    switch (command.type) {
+      case "orbit":
+        apiRef.current?.orbit(command.left, command.up);
+        break;
+      case "dolly":
+        apiRef.current?.dolly(command.factor);
+        break;
+      case "reset":
+        apiRef.current?.reset();
+        break;
+      case "toggle-xray":
+        setXrayOverview((on) => !on);
+        break;
+      case "toggle-pulse":
+        setPulseEnabled((on) => !on);
+        break;
+    }
+  };
+
   return (
     <section className="heart-viewer" aria-labelledby="heart-heading">
       <h2 id="heart-heading">心脏整体形态</h2>
-      <p className="heart-help">
+      <p className="heart-help" id="heart-help">
         左键拖拽旋转，右键或按住 Shift
         拖拽平移（也可点工具栏平移键切左键平移），滚轮缩放；把鼠标放到部件上显示名称，单击部件即选中该结构。从左侧索引点选结构时，
         整颗心脏会转到该部件正对相机并在该处打光。心脏以约 72
-        次/分的节律轻微搏动，可随时暂停或恢复。{structures.length}{" "}
-        个部件来自同一份标注体素，颜色与三视图高亮一致。
+        次/分的节律轻微搏动，可随时暂停或恢复。聚焦画布后还可用方向键旋转、+ / − 缩放、R 复位、X
+        透视、P 暂停搏动。{structures.length} 个部件来自同一份标注体素，颜色与三视图高亮一致。
       </p>
 
       {!supported && (
@@ -1159,7 +1214,17 @@ export function HeartModel({
 
       {supported && (
         <>
-          <div ref={hostRef} className="heart-host" hidden={status.kind === "failed"} />
+          <div
+            ref={hostRef}
+            className="heart-host"
+            hidden={status.kind === "failed"}
+            tabIndex={0}
+            role="group"
+            aria-label="3D 心脏视图，可用键盘旋转与缩放"
+            aria-describedby="heart-help"
+            onKeyDown={handleViewerKeyDown}
+            onPointerDown={(event) => event.currentTarget.focus()}
+          />
           <p role="status" className="heart-status">
             {status.kind === "loading" && `正在合成高精度平滑心脏：载入解剖部件…`}
             {status.kind === "ready" && hovered && `悬停：${hovered.name}（${hovered.en_name}）`}

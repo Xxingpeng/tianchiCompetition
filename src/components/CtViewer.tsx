@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ctBaseUrl, ctOverlayUrl, ctSlice, ctWindow, formatSliceLayer } from "../data/ct";
 import { VENTRICLE_THICKNESS_NOTE } from "../data/flow";
 import type { CtManifest, StructureRecord } from "../types";
@@ -25,6 +25,7 @@ export function CtViewer({
   onSelect,
 }: Props) {
   const [highlight, setHighlight] = useState(true);
+  const stackRef = useRef<HTMLDivElement>(null);
   const slice = ctSlice(ct, index);
   const window = ctWindow(ct, windowId);
   const selectedEntry = slice?.structures.find((entry) => entry.id === structure.id);
@@ -67,6 +68,20 @@ export function CtViewer({
     };
   }, [ct, index]);
 
+  // React 19 在根节点把 wheel 注册为 passive，只能用原生 listener 才能 preventDefault。
+  useEffect(() => {
+    const node = stackRef.current;
+    if (!node) return;
+    function onWheel(event: WheelEvent): void {
+      if (event.deltaY === 0) return;
+      event.preventDefault();
+      const next = event.deltaY > 0 ? Math.min(last, index + 1) : Math.max(0, index - 1);
+      if (next !== index) onIndex(next);
+    }
+    node.addEventListener("wheel", onWheel, { passive: false });
+    return () => node.removeEventListener("wheel", onWheel);
+  }, [index, last, onIndex]);
+
   const baseLoaded = loadedSrcs.has(baseSrc);
   if (!window) return null;
 
@@ -97,15 +112,7 @@ export function CtViewer({
 
       <div className="ct-layout">
         <div className="ct-visual">
-          <div
-            className="ct-stack"
-            onWheel={(event) => {
-              if (event.deltaY === 0) return;
-              event.preventDefault();
-              const next = event.deltaY > 0 ? Math.min(last, index + 1) : Math.max(0, index - 1);
-              if (next !== index) onIndex(next);
-            }}
-          >
+          <div className="ct-stack" ref={stackRef}>
             {!baseLoaded && <span className="ct-skeleton" />}
             <img
               className="ct-base"

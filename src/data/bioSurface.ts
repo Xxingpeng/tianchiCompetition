@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import type { Vec3 } from "./heartScene";
 
 /**
  * 为无 UV 的解剖 GLB 几何体补充无接缝的连续斜向平面 UV，
@@ -70,48 +69,6 @@ export function makeMyocardiumBumpTexture(): THREE.CanvasTexture {
 }
 
 /**
- * 基于 BP3D 左心房壁与肺动脉干的真实世界毫米包围盒，构建光滑无台阶的左心耳雕塑网格：
- * 位于左心房前外侧上方，向前内侧轻柔弯曲包绕肺动脉干根部，前缘带轻微耳叶起伏。
- */
-export function createSmoothAuricleGeometry(
-  laBounds: [Vec3, Vec3],
-  paBounds: [Vec3, Vec3],
-): THREE.BufferGeometry {
-  const geometry = new THREE.SphereGeometry(1, 40, 28);
-  const pos = geometry.getAttribute("position") as THREE.BufferAttribute;
-
-  const anchorX = laBounds[1][0] - 14.5;
-  const anchorY = paBounds[0][1] + 31.0;
-  const anchorZ = laBounds[1][2] - 17.5;
-
-  const rx = 13.0;
-  const ry = 17.5;
-  const rz = 11.2;
-
-  for (let i = 0; i < pos.count; i += 1) {
-    const ux = pos.getX(i);
-    const uy = pos.getY(i);
-    const uz = pos.getZ(i);
-
-    // 向前（-y）逐渐收窄并向内下方弯曲，模拟真实耳状盲端形态与前缘分叶感。
-    const forward = Math.max(0, -uy);
-    const taper = 1 - 0.34 * forward * forward;
-    const scallop = 1 + 0.06 * Math.sin(uy * 8.0) * forward;
-
-    const x = anchorX + ux * rx * taper * scallop - 5.2 * forward * forward;
-    const y = anchorY + uy * ry;
-    const z = anchorZ + uz * rz * taper - 2.6 * forward;
-
-    pos.setXYZ(i, x, y, z);
-  }
-
-  pos.needsUpdate = true;
-  geometry.computeVertexNormals();
-  ensureProceduralUVs(geometry);
-  return geometry;
-}
-
-/**
  * 将带有世界毫米大偏移（如 BP3D 的 z ≈ 1229 mm）的解剖组件通过内层 pivot 永久归零到局部原点，
  * 再由外层 root 统一缩放到直径 2 个世界单位。
  * 这样心跳缩放与绕 Z 轴转向始终以心脏真实质心 (0, 0, 0) 为支点，不会发生位移飞出视锥或偏心甩动。
@@ -154,6 +111,7 @@ export interface HudRects {
   actions?: RelativeRect | null;
   status?: RelativeRect | null;
   buttons?: RelativeRect | null;
+  assistant?: RelativeRect | null;
 }
 
 /**
@@ -207,6 +165,16 @@ export function computeHudSafeRect(hostWidth: number, hostHeight: number, hud: H
     } else if (hud.buttons.y < 88) {
       // 窄屏详情态右上角横排工具条
       safe.top = Math.max(safe.top, hud.buttons.y + hud.buttons.height);
+    }
+  }
+
+  if (hud.assistant && hud.assistant.width > 0 && hud.assistant.height > 0) {
+    if (hud.assistant.width > w * 0.55) {
+      // 窄屏助手铺满底部时，把心脏留在上方可见区
+      safe.bottom = Math.min(safe.bottom, hud.assistant.y - 8);
+    } else if (hud.assistant.x > w * 0.35) {
+      // 宽屏右下角助手面板：右侧留出整列空白，避免心脏钻到面板下面
+      safe.right = Math.min(safe.right, hud.assistant.x - 8);
     }
   }
 
