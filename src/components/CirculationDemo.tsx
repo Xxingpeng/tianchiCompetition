@@ -81,6 +81,13 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
   const [scalpel, setScalpel] = useState(false);
   const [seek, setSeek] = useState({ ms: 0, token: 0 });
   const [restartToken, setRestartToken] = useState(0);
+  // 心跳解说只在用户点选某一期后出现；示教控制先完整亮相，再收成下拉导航。
+  const [cardVisible, setCardVisible] = useState(false);
+  const [toolbarOpen, setToolbarOpen] = useState(true);
+  const [sceneReady, setSceneReady] = useState(false);
+  const sceneInteractive = sceneReady || !supported;
+  const toolbarTimerRef = useRef<number | null>(null);
+  const toolbarHeldRef = useRef(false);
 
   // 模式 B：红细胞 12 站路线
   const [stationIndex, setStationIndex] = useState(0);
@@ -99,6 +106,26 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+
+  // 完整控制框要等 3D 场景真正可交互后再收起，避免加载慢时用户一打开就只剩标题。
+  useEffect(() => {
+    if (!sceneInteractive || toolbarHeldRef.current) return;
+    toolbarTimerRef.current = window.setTimeout(() => {
+      toolbarTimerRef.current = null;
+      setToolbarOpen(false);
+    }, 2800);
+    return () => {
+      if (toolbarTimerRef.current !== null) window.clearTimeout(toolbarTimerRef.current);
+    };
+  }, [sceneInteractive]);
+
+  function holdToolbar(): void {
+    toolbarHeldRef.current = true;
+    if (toolbarTimerRef.current !== null) {
+      window.clearTimeout(toolbarTimerRef.current);
+      toolbarTimerRef.current = null;
+    }
+  }
 
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -139,6 +166,22 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
     if (!target) return;
     setPhaseId(target.id);
     setSeek((current) => ({ ms: target.start * CHAMBER_CYCLE_MS, token: current.token + 1 }));
+  }
+
+  /** 点哪一期：暂停心跳并平滑停在该期，同时展开解说卡。 */
+  function selectPhase(index: number): void {
+    setPlaying(false);
+    setCopyCollapsed(false);
+    setCardVisible(true);
+    seekTo(index);
+  }
+
+  /** 下一步：保持暂停，平滑推进到下一期，像心电图一样滑过去。 */
+  function nextPhase(): void {
+    setPlaying(false);
+    setCopyCollapsed(false);
+    setCardVisible(true);
+    seekTo((phaseIndex + 1) % CHAMBER_PHASES.length);
   }
 
   function replay(): void {
@@ -220,6 +263,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
     0,
     CHAMBER_PHASES.findIndex((item) => item.id === phaseId),
   );
+  const ecgLeft = (CHAMBER_PHASES[phaseIndex]?.start ?? 0) * 100;
   const phase = chamberPhaseCopy(phaseId, focus);
   const avState: ValveState =
     phaseId === "fill" || phaseId === "atrial"
@@ -231,7 +275,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
           : "closed";
   const semiState: ValveState = phaseId === "eject" ? "open" : "closed";
   const openPercent = Math.round(open * 100);
-  const focusCopy = FOCUS_COPY[focus];
   const activeStation = RBC_STATIONS[stationIndex] ?? RBC_STATIONS[0]!;
   const nextStation = RBC_STATIONS[nextStationIndex(stationIndex, 1)] ?? RBC_STATIONS[0]!;
   const activeLeg = RBC_LEGS.reduce(
@@ -241,6 +284,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
   const isSplitWith2D = supported && tab !== "heartbeat";
   const isGameTab = tab === "oxygen";
   const showToolbar = tab === "heartbeat" || narrow3DOpen;
+  const showCopy = !isGameTab && (tab !== "heartbeat" || cardVisible);
 
   return (
     <div
@@ -248,7 +292,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
       role="dialog"
       aria-modal="true"
       aria-labelledby="circ-heading"
-      aria-describedby={isGameTab ? undefined : "circ-copy"}
+      aria-describedby={showCopy ? "circ-copy" : undefined}
     >
       <header className="circ-head">
         <div className="circ-head-top">
@@ -335,7 +379,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
       </header>
 
       <div
-        className={`circ-main${isSplitWith2D ? " has-split-2d" : ""}${narrow3DOpen ? " is-narrow-3d-open" : ""}`}
+        className={`circ-main${isSplitWith2D ? " has-split-2d" : ""}${narrow3DOpen ? " is-narrow-3d-open" : ""}${tab === "heartbeat" && cardVisible ? " has-phase-copy" : ""}`}
       >
         <figure className="circ-figure" aria-labelledby="circ-heading">
           {supported ? (
@@ -374,6 +418,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                   focus={focus}
                   seekMs={seek.ms}
                   seekToken={seek.token}
+                  seekGlideMs={520}
                   restartToken={restartToken}
                   onPhaseChange={handlePhaseChange}
                   highlightParts={inspectParts}
@@ -381,6 +426,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                   scalpel={scalpel}
                   onSlice={sliceBy}
                   onWebGLFailed={() => setWebglFailed(true)}
+                  onReady={() => setSceneReady(true)}
                 />
               </Suspense>
             </SceneErrorBoundary>
@@ -433,56 +479,76 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
           </aside>
         )}
 
-        {/* 工具栏：心跳模式常驻；2D 互动模式下仅桌面端或手动展开 3D 对照时显示 */}
-        <div className={`hc-toolbar${showToolbar ? "" : " is-desktop-only"}`}>
-          <p className="hc-toolbar-title">
+        {/* 工具栏：开场完整亮相，随后收成标题 + 下拉箭头；2D 互动模式下仅桌面端或手动展开 3D 对照时显示 */}
+        <div
+          className={`hc-toolbar${showToolbar ? "" : " is-desktop-only"}${toolbarOpen ? " is-open" : " is-collapsed"}`}
+          onPointerEnter={holdToolbar}
+          onFocusCapture={holdToolbar}
+        >
+          <button
+            type="button"
+            className="hc-toolbar-toggle"
+            aria-expanded={toolbarOpen}
+            aria-controls="hc-toolbar-body"
+            onClick={() => {
+              holdToolbar();
+              setToolbarOpen((on) => !on);
+            }}
+          >
             <span>示教控制</span>
             <strong>剖开与视角</strong>
-          </p>
-          <div className="hc-toolbar-row">
-            <span className="hc-toolbar-label">看哪里</span>
-            <div className="hc-focus" role="group" aria-label="观察视角">
-              {VIEWS.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  aria-pressed={focus === id}
-                  onClick={() => chooseFocus(id)}
-                >
-                  {FOCUS_COPY[id].label}
-                </button>
-              ))}
-            </div>
-            {tab === "heartbeat" && (
-              <button
-                type="button"
-                className={`hc-exp-btn${regurgitation ? " is-active" : ""}`}
-                aria-pressed={regurgitation}
-                onClick={handleToggleRegurgitation}
-              >
-                <UiIcon name={regurgitation ? "check" : "flask"} />{" "}
-                {regurgitation ? "正在模拟二尖瓣关闭不全" : "模拟二尖瓣关闭不全"}
-              </button>
-            )}
-          </div>
+            <UiIcon name="chevron-down" />
+          </button>
+          {toolbarOpen && (
+            <div className="hc-toolbar-body" id="hc-toolbar-body">
+              <div className="hc-toolbar-inner">
+                <div className="hc-toolbar-row">
+                  <span className="hc-toolbar-label">看哪里</span>
+                  <div className="hc-focus" role="group" aria-label="观察视角">
+                    {VIEWS.map((id) => (
+                      <button
+                        key={id}
+                        type="button"
+                        aria-pressed={focus === id}
+                        onClick={() => chooseFocus(id)}
+                      >
+                        {FOCUS_COPY[id].label}
+                      </button>
+                    ))}
+                  </div>
+                  {tab === "heartbeat" && (
+                    <button
+                      type="button"
+                      className={`hc-exp-btn${regurgitation ? " is-active" : ""}`}
+                      aria-pressed={regurgitation}
+                      onClick={handleToggleRegurgitation}
+                    >
+                      <UiIcon name={regurgitation ? "check" : "flask"} />{" "}
+                      {regurgitation ? "正在模拟二尖瓣关闭不全" : "模拟二尖瓣关闭不全"}
+                    </button>
+                  )}
+                </div>
 
-          {supported && (
-            <label className="hc-knife">
-              <span className="hc-toolbar-label">切口深度</span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                step={1}
-                value={openPercent}
-                onChange={(event) => setOpen(Number(event.target.value) / 100)}
-                aria-label="切口深度：从心脏前壁向后剖开"
-                aria-valuetext={openPercent === 0 ? "合上" : `已切开 ${openPercent}%`}
-              />
-              <span className="hc-knife-value">
-                {openPercent === 0 ? "合上" : `${openPercent}%`}
-              </span>
-            </label>
+                {supported && (
+                  <label className="hc-knife">
+                    <span className="hc-toolbar-label">切口深度</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={1}
+                      value={openPercent}
+                      onChange={(event) => setOpen(Number(event.target.value) / 100)}
+                      aria-label="切口深度：从心脏前壁向后剖开"
+                      aria-valuetext={openPercent === 0 ? "合上" : `已切开 ${openPercent}%`}
+                    />
+                    <span className="hc-knife-value">
+                      {openPercent === 0 ? "合上" : `${openPercent}%`}
+                    </span>
+                  </label>
+                )}
+              </div>
+            </div>
           )}
         </div>
 
@@ -547,9 +613,12 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
           </div>
         )}
 
-        {/* 精简解说卡：氧气探险模式聚焦动画本身，不再叠加心动周期文字块 */}
-        {!isGameTab && (
-          <div className={`circ-copy${copyCollapsed ? " is-collapsed" : ""}`} id="circ-copy">
+        {/* 精简解说卡：心跳模式等用户点选某一期后再展开；氧气探险模式不叠加文字块 */}
+        {showCopy && (
+          <div
+            className={`circ-copy${copyCollapsed ? " is-collapsed" : ""}${tab === "heartbeat" ? " is-revealed" : ""}`}
+            id="circ-copy"
+          >
             {tab === "rbc" ? (
               <>
                 <div className="circ-copy-head">
@@ -615,7 +684,9 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                 </div>
                 {!copyCollapsed && (
                   <>
-                    <p>{phase.detail}</p>
+                    <p className="circ-detail" key={phaseId}>
+                      {phase.detail}
+                    </p>
                     <div className="ch-cycle" aria-hidden="true">
                       {CHAMBER_PHASES.map((item) => (
                         <span
@@ -625,10 +696,11 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                         />
                       ))}
                     </div>
-                    <p className="hc-path">
-                      <strong>{focusCopy.label}</strong>
-                      {focusCopy.path}
-                    </p>
+                    <div className="circ-copy-actions">
+                      <button type="button" className="circ-next" onClick={nextPhase}>
+                        下一步 <UiIcon name="chevron-right" />
+                      </button>
+                    </div>
                   </>
                 )}
               </>
@@ -643,11 +715,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
           <div className="circ-timeline">
             <div className="circ-timeline-head">
               <p>{tab === "rbc" ? "红细胞路线图" : "心动周期时间轴"}</p>
-              <small>
-                {tab === "rbc"
-                  ? `第 ${activeStation.stepNumber} / ${RBC_STATIONS.length} 站 · 点下方分段跳转`
-                  : `第 ${phaseIndex + 1} / ${CHAMBER_PHASES.length} 期 · ${phase.label} · 点任意一期跳转`}
-              </small>
             </div>
             {tab === "rbc" ? (
               <ol className="circ-steps circ-steps-rbc">
@@ -665,20 +732,26 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                 ))}
               </ol>
             ) : (
-              <ol className="circ-steps">
-                {CHAMBER_PHASES.map((item, index) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      aria-current={item.id === phaseId ? "step" : undefined}
-                      onClick={() => seekTo(index)}
-                    >
-                      <span>{String(index + 1).padStart(2, "0")}</span>
-                      {CHAMBER_PHASE_TEXT[item.id].label}
-                    </button>
-                  </li>
-                ))}
-              </ol>
+              <>
+                <div className={`circ-ecg${playing ? " is-playing" : ""}`} aria-hidden="true">
+                  <span className="circ-ecg-trace" />
+                  <span className="circ-ecg-dot" style={{ left: `${ecgLeft}%` }} />
+                </div>
+                <ol className="circ-steps">
+                  {CHAMBER_PHASES.map((item, index) => (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        aria-current={item.id === phaseId ? "step" : undefined}
+                        onClick={() => selectPhase(index)}
+                      >
+                        <span>{String(index + 1).padStart(2, "0")}</span>
+                        {CHAMBER_PHASE_TEXT[item.id].label}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </>
             )}
           </div>
 

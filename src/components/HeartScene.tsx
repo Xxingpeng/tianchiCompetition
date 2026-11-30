@@ -32,6 +32,7 @@ interface Props {
   focus: SceneFocus;
   seekMs: number;
   seekToken: number;
+  seekGlideMs?: number;
   restartToken: number;
   onPhaseChange: (phase: ChamberPhaseId) => void;
   highlightParts?: readonly string[];
@@ -39,6 +40,7 @@ interface Props {
   scalpel?: boolean;
   onSlice?: (delta: number) => void;
   onWebGLFailed?: () => void;
+  onReady?: () => void;
 }
 
 interface SceneApi {
@@ -46,7 +48,7 @@ interface SceneApi {
   setSpeed: (speed: number) => void;
   setOpen: (open: number) => void;
   setFocus: (focus: SceneFocus) => void;
-  seek: (ms: number) => void;
+  seek: (ms: number, glideMs?: number) => void;
   replay: () => void;
   setHighlightParts: (parts: readonly string[]) => void;
   setRegurgitation: (enabled: boolean) => void;
@@ -213,6 +215,7 @@ export default function HeartScene({
   focus,
   seekMs,
   seekToken,
+  seekGlideMs = 0,
   restartToken,
   onPhaseChange,
   highlightParts = [],
@@ -220,11 +223,14 @@ export default function HeartScene({
   scalpel = false,
   onSlice,
   onWebGLFailed,
+  onReady,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const apiRef = useRef<SceneApi | null>(null);
   const onPhaseRef = useRef(onPhaseChange);
   const onWebGLFailedRef = useRef(onWebGLFailed);
+  const onReadyRef = useRef(onReady);
+  const lastRestartRef = useRef(restartToken);
   const scalpelRef = useRef(scalpel);
   const onSliceRef = useRef(onSlice);
   const supported = useMemo(() => hasWebGL(), []);
@@ -235,9 +241,10 @@ export default function HeartScene({
   useEffect(() => {
     onPhaseRef.current = onPhaseChange;
     onWebGLFailedRef.current = onWebGLFailed;
+    onReadyRef.current = onReady;
     scalpelRef.current = scalpel;
     onSliceRef.current = onSlice;
-  }, [onPhaseChange, onWebGLFailed, scalpel, onSlice]);
+  }, [onPhaseChange, onWebGLFailed, onReady, scalpel, onSlice]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -249,6 +256,10 @@ export default function HeartScene({
     let playingNow = true;
     let speedNow = 1;
     let elapsed = 0;
+    let seekFrom = 0;
+    let seekTarget = 0;
+    let seekStarted = 0;
+    let seekDuration = 0;
     let openTarget = 0;
     let openCurrent = 0;
     let focusNow: SceneFocus = "overview";
@@ -519,11 +530,21 @@ export default function HeartScene({
       if (ready) applyFocus(next, false);
     }
 
-    function seek(ms: number): void {
-      elapsed = Math.max(0, Number.isFinite(ms) ? ms : 0);
+    function seek(ms: number, glideMs = 0): void {
+      const target = Math.max(0, Number.isFinite(ms) ? ms : 0);
+      if (glideMs <= 0) {
+        seekDuration = 0;
+        elapsed = target;
+        return;
+      }
+      seekFrom = elapsed;
+      seekTarget = target;
+      seekStarted = performance.now();
+      seekDuration = glideMs;
     }
 
     function replay(): void {
+      seekDuration = 0;
       elapsed = 0;
       for (const loop of flowLoops) {
         for (let index = 0; index < PARTICLE_COUNT; index += 1) {
@@ -1327,7 +1348,17 @@ export default function HeartScene({
         const dtMs = Math.min(64, Math.max(0, now - last));
         last = now;
         const dt = dtMs / 1000;
-        if (playingNow) elapsed += dtMs * speedNow;
+        if (seekDuration > 0) {
+          const t = Math.min(1, (now - seekStarted) / seekDuration);
+          const eased = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+          elapsed = seekFrom + (seekTarget - seekFrom) * eased;
+          if (t >= 1) {
+            elapsed = seekTarget;
+            seekDuration = 0;
+          }
+        } else if (playingNow) {
+          elapsed += dtMs * speedNow;
+        }
 
         const phase = chamberCycle(elapsed);
         const info = chamberPhaseAt(phase);
@@ -1474,6 +1505,7 @@ export default function HeartScene({
       build(manifest, geometries);
       if (cancelled) return;
       setStatus({ kind: "ready" });
+      onReadyRef.current?.();
     }
 
     void boot().catch((error: unknown) => {
@@ -1522,10 +1554,13 @@ export default function HeartScene({
   }, [focus]);
 
   useEffect(() => {
-    apiRef.current?.seek(seekMs);
-  }, [seekMs, seekToken]);
+    apiRef.current?.seek(seekMs, seekGlideMs);
+  }, [seekMs, seekToken, seekGlideMs]);
 
   useEffect(() => {
+    // 首次挂载时用户可能已在 3D 加载期间点选周期；此时重播会把刚 seek 到的期数重置回充盈。
+    if (lastRestartRef.current === restartToken) return;
+    lastRestartRef.current = restartToken;
     apiRef.current?.replay();
   }, [restartToken]);
 

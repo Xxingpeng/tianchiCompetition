@@ -293,7 +293,7 @@
 - AC5: Given 用户操作,Then 可点时间轴 5 段跳转、暂停/继续、重播、切换 0.5×/1×/1.5× 倍速;鼠标拖拽旋转、滚轮缩放;按 Esc 或「关闭演示」退出,焦点回到打开演示的按钮。
 - AC6: Given `prefers-reduced-motion: reduce`,Then 演示默认暂停,用户可手动播放。
 - AC7: Given 390px 窄屏,Then 工具栏、图例、文案卡与时间轴均可读可点,血管/瓣膜等次要从标签隐藏,画面不横向溢出。
-- AC8: Given 演示界面,Then 明示"示意动画 · 非真实病例影像,不用于诊断;几何体素化自 BodyParts3D"。
+- AC8: Given 演示界面,Then 明示"示意动画 · 非真实病例影像,不用于诊断;几何 BodyParts3D（CC BY 4.0）"。
 - AC9: Given 演示打开,Then 点「打开心脏」或拖动**剖面刀**滑杆（0–86%）,前壁沿 y 轴局部裁剪平面从胸前向后切开,露出右心房/右心室/左心房/左心室与房室瓣、半月瓣,再「合上心脏」恢复完整外观。
 - AC10: Given 开腔后,Then 「左心 / 右心」按钮把镜头平移到对应一侧并过滤另一侧的心腔/瓣膜标签;选择焦点时若尚未开腔则自动开到 ≥72%;「全景」回到整颗心脏机位。
 - AC11: Given 演示播放,Then 心房与心室按 6.4 s 心动周期缩放搏动（心房约 9%、心室约 16%）,房室瓣与半月瓣按相位开合,粒子流量随瓣门开度变化;文案同步显示「房室瓣开放/关闭 · 半月瓣开放/关闭」。
@@ -301,7 +301,7 @@
 
 技术备注:
 - 纯函数与数据在 `src/data/chambers.ts`（`CHAMBER_CYCLE_MS`、`avOpenness`、`semilunarOpenness`、`atrialContraction`、`ventricularContraction`、阶段文案）与 `src/data/heartScene.ts`（GLB 清单校验、`DEOXY_BLOOD`/`OXY_BLOOD`、`FOCUS_COPY`、播放倍速）;Three.js 场景在 `src/components/HeartScene.tsx`（懒加载）,覆盖层与控件在 `CirculationDemo.tsx`。
-- `HeartScene` 通过 `SceneApi`（setPlaying/setSpeed/setOpen/setFocus/seek/replay）接收命令,React 状态只保留阶段/播放/倍速/开腔/焦点;`seek`/`restart` 用 token 传一次性指令。
+- `HeartScene` 通过 `SceneApi`（setPlaying/setSpeed/setOpen/setFocus/seek/replay）接收命令,React 状态只保留阶段/播放/倍速/开腔/焦点;`seek`/`restart` 用 token 传一次性指令;`seek(ms, glideMs)` 用 ease-in-out 在 520 ms 内平滑停到目标相位,首次挂载不触发 `replay`,避免 3D 加载期间用户点选的周期被重置。
 - 坐标系:`[x,y,z]` = [患者左, 后, 上],前机位在 −y;清单坐标按 `scale = 2 / maxDim` 归一化。剖面裁剪 `y >= cutY`,`cutY` 从 yMin−0.04 到 yMin+0.46×depth。
 - 大血管不参与裁剪,瓣膜用铰链组按相位旋转;标签为 CSS2DObject,按开腔量、焦点和窄屏规则显隐。
 - 覆盖层 `role="dialog" aria-modal="true"`,`z-index: 60` 叠在小心（35）与 CT 抽屉（30）之上;与 US-12 的 CT 抽屉互不依赖。
@@ -320,8 +320,11 @@
 - AC2: Given 同一结构最密轴位切面,Then 三视图与 CT 阅片台统一展示 1–96 层 1-based 层号，并附放射学方位微标（A/P/R/L、S/I）、十字定位线与左/右心室肌壁体素厚度约 3 倍定性对比。
 - AC3: Given 无 WebGL 环境打开血液循环演示,Then 2D SVG 双循环拓扑图自动接管中央视图并隐藏无效的“剖面刀”滑块，所有播放、步进、改图与分流互动照常可用。
 - AC4: Given 首页与右侧信息卡,Then 底部突出“看血液循环”主高亮入口并列“看 CT”，信息卡顶部提供可点击的“血从上游来 → 当前 → 下游”导航条，`.obj` 与体素数折叠至页脚，右下角“小心”避让底部徽章并集成改错图/科学闯关入口。
-- AC5: Given 血液循环界面,Then 支持“看一次心跳 / 跟一颗红细胞走一圈（12 站）/ 给同桌改张图（含去色盲测）/ 追红细胞还是追氧气”四模式、课堂提问隐藏/揭晓答案及“模拟二尖瓣关闭不全”猜想与反流演示。
+- AC5: Given 血液循环界面,Then 支持“心动周期演示 / 双循环路径追踪（12 站）/ 跟着氧气去探险”三模式，以及“模拟二尖瓣关闭不全”猜想与反流演示。
 - AC6: Given 主舞台 3D 与 HUD 界面,Then 采用深海径向渐变、悬浮毛玻璃 HUD、柔光胶囊列表与双向悬停高亮；3D 部件平滑顶点法线并应用轻量化 `MeshPhysicalMaterial`（`clearcoat` + `sheen`）与选中态 X 光半透明聚焦。
+- AC7: Given 打开血液循环演示,Then 舞台为黑底与心脏后方的淡红暗光，图例、文字与许可声明的对比度保持可读。
+- AC8: Given 演示刚打开且 3D 尚在加载,Then「示教控制」完整展开并保持；3D 真正可交互后计时 2.8 s 收成「示教控制 · 剖开与视角」标题与下拉箭头，指针进入/键盘聚焦可阻止自动收起，点击标题可随时重新展开。
+- AC9: Given 心动周期标签页,Then 解说卡在点击某一期前隐藏；点击后卡片淡入并暂停，3D 在 520 ms 内平滑停在该期；「下一步」推进到下一期并保持暂停；底部心电图纸带与红点随相位平滑滑动，而不是瞬跳；3D 加载期间点选也保持所选相位。
 
 ---
 

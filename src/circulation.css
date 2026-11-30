@@ -87,9 +87,8 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background:
-    radial-gradient(64rem 46rem at 52% 44%, rgb(28 74 132 / 42%), transparent 70%),
-    radial-gradient(44rem 32rem at 78% 6%, rgb(10 34 62 / 48%), transparent 66%), #03070d;
+  /* 与主页一致：纯黑主底，只在心脏正后方留一团低饱和暗红余温。 */
+  background: radial-gradient(72vw 66vh at 50% 46%, rgb(96 32 34 / 26%), transparent 72%), #020202;
   animation: circ-fade 220ms ease both;
 }
 
@@ -335,11 +334,17 @@
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  background-color: #051a30;
+  background-color: #030202;
   background-image:
-    radial-gradient(120% 90% at 46% 40%, #123c63 0%, #0b2c4c 48%, #051a30 100%),
-    repeating-linear-gradient(0deg, rgb(150 200 255 / 4%) 0 1px, transparent 1px 76px),
-    repeating-linear-gradient(90deg, rgb(150 200 255 / 4%) 0 1px, transparent 1px 76px);
+    radial-gradient(
+      78% 72% at 50% 47%,
+      rgb(138 52 52 / 26%) 0%,
+      rgb(84 28 30 / 10%) 46%,
+      rgb(0 0 0 / 0%) 72%
+    ),
+    radial-gradient(120% 90% at 46% 40%, #140a0b 0%, #090405 55%, #030202 100%),
+    repeating-linear-gradient(0deg, rgb(255 120 120 / 3%) 0 1px, transparent 1px 76px),
+    repeating-linear-gradient(90deg, rgb(255 120 120 / 3%) 0 1px, transparent 1px 76px);
 }
 
 .circ-figure::after {
@@ -347,7 +352,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(120% 90% at 46% 40%, transparent 62%, rgb(2 8 20 / 55%));
+  background: radial-gradient(120% 90% at 46% 40%, transparent 58%, rgb(0 0 0 / 66%));
 }
 
 /* 3D 场景 */
@@ -461,37 +466,78 @@
   top: 1rem;
   left: clamp(1rem, 3vw, 2.2rem);
   z-index: 4;
-  display: grid;
-  gap: 0.55rem;
   width: min(19rem, 36vw);
-  padding: 0.65rem 0.75rem;
+  padding: 0.55rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--stage-gray);
   box-shadow: 0 10px 28px rgb(0 0 0 / 32%);
 }
 
-.hc-toolbar-title {
-  display: flex;
+.hc-toolbar-toggle {
+  display: grid;
+  grid-template-columns: auto 1fr;
   align-items: baseline;
-  gap: 0.45rem;
-  margin: 0 0 0.15rem;
-  padding-bottom: 0.35rem;
-  border-bottom: 1px solid var(--line);
+  gap: 0.1rem 0.45rem;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.hc-toolbar-title span {
+.hc-toolbar-toggle span {
   color: var(--ui-dim);
   font-size: var(--ui-small);
   font-weight: 500;
   letter-spacing: 0.04em;
 }
 
-.hc-toolbar-title strong {
+.hc-toolbar-toggle strong {
   color: var(--ink);
   font-size: var(--ui-size);
   font-weight: 500;
   letter-spacing: 0;
+}
+
+.hc-toolbar-toggle .ui-icon {
+  grid-column: 1 / -1;
+  justify-self: center;
+  margin-top: 0.14rem;
+  color: var(--ui-dim);
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hc-toolbar.is-open .hc-toolbar-toggle .ui-icon {
+  transform: rotate(180deg);
+}
+
+.hc-toolbar-body {
+  overflow: hidden;
+  animation: hc-toolbar-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.hc-toolbar-inner {
+  display: grid;
+  gap: 0.55rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--line);
+}
+
+@keyframes hc-toolbar-in {
+  from {
+    max-height: 0;
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+  to {
+    max-height: 14rem;
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .hc-toolbar-row {
@@ -627,6 +673,33 @@
   padding-bottom: 0.62rem;
 }
 
+.circ-copy.is-revealed {
+  transform-origin: bottom left;
+  animation: circ-copy-in 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes circ-copy-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.circ-detail {
+  animation: circ-detail-in 320ms ease both;
+}
+
+@keyframes circ-detail-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.2rem);
+  }
+}
+
 .circ-copy-head {
   display: flex;
   flex-wrap: wrap;
@@ -735,6 +808,32 @@
   box-shadow: none;
 }
 
+.circ-copy-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.5rem;
+}
+
+.circ-next {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.36rem 0.82rem;
+  border: 1px solid rgb(240 160 143 / 40%);
+  border-radius: 999px;
+  background: var(--stage-gray-2);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--ui-size);
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 160ms ease;
+}
+
+.circ-next:hover {
+  border-color: rgb(240 160 143 / 58%);
+}
+
 .hc-path {
   margin: 0.45rem 0 0 !important;
   color: var(--ink-muted);
@@ -782,9 +881,42 @@
   letter-spacing: 0.08em;
 }
 
-.circ-timeline-head small {
-  color: var(--ink-muted);
-  font-size: 0.66rem;
+.circ-ecg {
+  position: relative;
+  height: 1.1rem;
+  margin: 0 0.35rem 0.2rem;
+  pointer-events: none;
+}
+
+.circ-ecg-trace {
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='18' viewBox='0 0 96 18'%3E%3Cpath d='M0 10h26l4-1.4 3 1.4h10l3-6 4 13 3-7h8l3-1.4 3 1.4h28' fill='none' stroke='%23ff8f9a' stroke-width='1.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-size: 96px 18px;
+  opacity: 0.42;
+}
+
+.circ-ecg.is-playing .circ-ecg-trace {
+  animation: circ-ecg-drift 2.2s linear infinite;
+}
+
+.circ-ecg-dot {
+  position: absolute;
+  top: 50%;
+  width: 0.44rem;
+  height: 0.44rem;
+  border-radius: 50%;
+  background: #ff8f9a;
+  box-shadow: 0 0 0 2px #0b0607;
+  transform: translate(-50%, -50%);
+  transition: left 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes circ-ecg-drift {
+  to {
+    background-position-x: 96px;
+  }
 }
 
 .circ-steps {
@@ -966,6 +1098,18 @@
     box-shadow: none;
   }
 
+  /* 解说卡出现后让 3D 舞台让位；屏幕很矮时卡内滚动，不压住底部时间轴 */
+  .circ-main.has-phase-copy .circ-figure {
+    flex: 1 1 0;
+    min-height: 0;
+  }
+
+  .circ-main.has-phase-copy .circ-copy {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   .circ-copy h3 {
     font-size: 0.9375rem;
   }
@@ -1135,8 +1279,20 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .circulation {
+  .circulation,
+  .hc-toolbar-body,
+  .circ-copy.is-revealed,
+  .circ-detail {
     animation: none;
+  }
+
+  .hc-toolbar-toggle .ui-icon,
+  .circ-ecg-dot {
+    transition: none;
+  }
+
+  .circ-ecg-trace {
+    animation: none !important;
   }
 }
 
@@ -1164,8 +1320,8 @@
   padding: 0.42rem 0.8rem;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: rgb(15 23 42 / 86%);
-  color: #e0f2fe;
+  background: rgb(21 18 19 / 90%);
+  color: #f4e6e6;
   font-size: 0.76rem;
   text-align: center;
 }
@@ -1177,7 +1333,7 @@
   flex-direction: column;
   overflow: auto;
   border-left: 1px solid var(--line);
-  background: rgb(7 11 19 / 94%);
+  background: rgb(9 7 8 / 94%);
   padding: 0.75rem 1rem;
 }
 
@@ -1216,7 +1372,7 @@
   display: block;
   padding: 0.35rem 0.55rem;
   border-radius: 16px;
-  background: rgb(6 11 20 / 88%);
+  background: rgb(10 7 8 / 88%);
   border: 1px solid rgb(255 255 255 / 12%);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 5%);
 }
@@ -1709,11 +1865,6 @@
   font-size: var(--ui-small);
   font-weight: 500;
   letter-spacing: 0.04em;
-}
-
-.circ-timeline-head small {
-  color: var(--ui-dim);
-  font-size: var(--ui-small);
 }
 
 .circ-steps button {
