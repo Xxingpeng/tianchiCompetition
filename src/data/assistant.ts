@@ -15,11 +15,17 @@ export interface AssistantAnswer {
   degraded: boolean;
 }
 
+export interface AssistantImage {
+  dataUrl: string;
+  name?: string;
+}
+
 export interface AskInput {
   text: string;
   conversationId: string;
   focus?: string;
   ct?: CtContext;
+  image?: AssistantImage;
   history: { role: "user" | "assistant"; text: string }[];
   signal?: AbortSignal;
   onMeta?: (sources: AssistantSource[], mode: string) => void;
@@ -131,6 +137,7 @@ export async function askAssistant(input: AskInput): Promise<AssistantAnswer> {
         conversationId: input.conversationId,
         focus: input.focus ?? "",
         ct: input.ct,
+        image: input.image?.dataUrl,
         history: input.history,
       }),
       signal: input.signal,
@@ -191,4 +198,52 @@ export async function askAssistant(input: AskInput): Promise<AssistantAnswer> {
   if (failure) throw new AssistantError("回答生成中断，请重试。");
   if (!answer.text.trim()) throw new AssistantError("回答为空，请重试。");
   return answer;
+}
+
+function blobDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : "");
+    reader.onerror = () => reject(new AssistantError("录音读取失败，请重试。"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+// MediaRecorder 的 Blob 类型可能带 `;codecs=opus`，转写接口只接受基础 MIME。
+function audioDataUrl(blob: Blob, raw: string): string {
+  const declared = blob.type.split(";")[0]?.trim();
+  const mime = declared && declared.length > 0 ? declared : "audio/webm";
+  return raw.replace(/^data:audio\/[^;,]+(?:;[^,]*)?;base64,/i, `data:${mime};base64,`);
+}
+
+export async function transcribeAudio(blob: Blob, signal?: AbortSignal): Promise<string> {
+  const raw = await blobDataUrl(blob);
+  if (!raw) throw new AssistantError("录音读取失败，请重试。");
+  let response: Response;
+  try {
+    response = await fetch("/functions/v1/app/transcribe", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: encodeChatBody({ audio: audioDataUrl(blob, raw) }),
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new AssistantError(
+      import.meta.env.DEV
+        ? "本地开发未连接助手服务：请先在终端运行 npm run api。"
+        : "网络连接失败，请检查网络后重试。",
+    );
+  }
+  if (!response.ok) throw new AssistantError(await failureMessage(response));
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new AssistantError("语音转写失败，请再说一次。");
+  }
+  const text = (payload as { text?: unknown } | null)?.text;
+  if (typeof text !== "string" || !text.trim()) throw new AssistantError("没有听清，请再说一次。");
+  return text.trim().slice(0, 400);
 }

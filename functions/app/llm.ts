@@ -16,6 +16,8 @@ export interface DashScopeConfig {
 
 export const DEFAULT_DASHSCOPE_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1";
 export const DEFAULT_DASHSCOPE_MODEL = "qwen4-max";
+export const DEFAULT_VISION_MODEL = "qwen3-vl-plus";
+export const DEFAULT_ASR_MODEL = "qwen3-asr-flash";
 
 // 站点 Secret 编辑框常被整行粘贴（`DASHSCOPE_API_KEY=...`）、连同引号或 `Bearer ` 前缀；
 // 这里只做边界清洗，不猜测或改写密钥本身。内部换行仍视为配置错误。
@@ -45,6 +47,27 @@ export function dashScopeConfig(
   return { apiKey, model, baseUrl };
 }
 
+function mediaConfig(
+  getEnv: (name: string) => string | undefined,
+  envName: string,
+  fallback: string,
+): DashScopeConfig | null {
+  const base = dashScopeConfig(getEnv);
+  if (!base) return null;
+  const configured = getEnv(envName)?.trim();
+  const model = configured && configured.length > 0 ? configured : fallback;
+  if (!model || model.length > 100 || /[\r\n]/.test(model)) return null;
+  return { ...base, model };
+}
+
+export function visionConfig(getEnv: (name: string) => string | undefined): DashScopeConfig | null {
+  return mediaConfig(getEnv, "DASHSCOPE_VISION_MODEL", DEFAULT_VISION_MODEL);
+}
+
+export function asrConfig(getEnv: (name: string) => string | undefined): DashScopeConfig | null {
+  return mediaConfig(getEnv, "DASHSCOPE_ASR_MODEL", DEFAULT_ASR_MODEL);
+}
+
 export function buildChatMessages(
   system: string,
   history: readonly HistoryTurn[],
@@ -56,6 +79,36 @@ export function buildChatMessages(
     if (text) messages.push({ role: turn.role, content: text });
   }
   messages.push({ role: "user", content: userMessage });
+  return messages;
+}
+
+export type VisionContentPart =
+  { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
+
+export interface VisionMessage {
+  role: "system" | "user" | "assistant";
+  content: string | VisionContentPart[];
+}
+
+// 图片只跟随当前这一问；历史轮次仍有文本即可，避免重复上传大图。
+export function buildVisionMessages(
+  system: string,
+  history: readonly HistoryTurn[],
+  question: string,
+  imageDataUrl: string,
+): VisionMessage[] {
+  const messages: VisionMessage[] = [{ role: "system", content: system }];
+  for (const turn of history) {
+    const text = turn.text.trim();
+    if (text) messages.push({ role: turn.role, content: text });
+  }
+  messages.push({
+    role: "user",
+    content: [
+      { type: "text", text: question },
+      { type: "image_url", image_url: { url: imageDataUrl } },
+    ],
+  });
   return messages;
 }
 

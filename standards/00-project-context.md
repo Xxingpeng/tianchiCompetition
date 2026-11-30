@@ -2,7 +2,7 @@
 
 > **作用**:这是项目的"身份档案"。AI 接管项目时先读这里,了解项目目标、技术栈、目录、部署取值。
 > **更新时机**:架构、技术栈、目录结构、端口、部署目录、重要约束变化时更新。
-> **最后更新**:2026-11-30 · by Qoder（项目对外名称由「解剖智绘」改为 **HeartLab**；UI 移除说明性小字、统一舞台深灰与 16px 线性图标。部署标识与公开 URL 暂沿用旧名，待重新发布时再定）
+> **最后更新**:2026-11-30 · by Qoder（项目对外名称由「解剖智绘」改为 **HeartLab**；UI 移除说明性小字、统一舞台深灰与 16px 线性图标；小心新增语音转写与教学图识别，Function 增加 `/transcribe`。部署标识与公开 URL 暂沿用旧名，待重新发布时再定）
 
 ---
 
@@ -19,7 +19,7 @@
   - 血液循环动态演示（全屏覆盖层：Three.js 3D 心脏,19 个部件含大血管与心腔,深蓝舞台;蓝/红粒子流沿肺循环与体循环路径流动,肺内蓝→红、组织处红→蓝;5 阶段时间轴自动循环,阶段跳转、暂停、重播、倍速、Esc）
   - 剖面刀开腔（滑杆或「打开心脏」按胸前向后切开前壁,局部裁剪平面露出四腔与瓣膜;「左心/右心」机位聚焦对应一侧并过滤标签;心房/心室按 6.4 s 心动周期缩放搏动,房室瓣与半月瓣按相位开合,粒子流量随瓣门变化）
   - 深蓝发光舞台（`.circulation` 覆盖层深蓝渐变 + 网格 + 暗角,心影高光,血流粒子光晕;全部为 WebGL 实时渲染,但心脏网格为示意几何）
-  - 小心 · 心脏学习助手：右下角坐姿体素玩偶入口（进站气泡约 7 秒后消失、右上角 × 可提前关掉;点击打开面板,可拖动换位并记住位置;面板左缘调宽、上缘调高,均支持键盘方向键并记忆;久置约 45 秒朝最近的一侧（上/下/左/右）缩到屏幕外只留一小截,点击先恢复坐姿再开面板;待机跟心跳节律起伏、偶尔小跳,悬停/按压/拖动有反馈,3D 心跳暂停时安静下来）,问答覆盖解剖 + CT 概念 + 本站切面讲解,意图分流、检索来源常显、不提供医疗建议
+  - 小心 · 心脏学习助手：右下角坐姿体素玩偶入口（进站气泡约 7 秒后消失、右上角 × 可提前关掉;点击打开面板,可拖动换位并记住位置;面板左缘调宽、上缘调高,均支持键盘方向键并记忆;久置约 45 秒朝最近的一侧（上/下/左/右）缩到屏幕外只留一小截,点击先恢复坐姿再开面板;待机跟心跳节律起伏、偶尔小跳,悬停/按压/拖动有反馈,3D 心跳暂停时安静下来）,问答覆盖解剖 + CT 概念 + 本站切面讲解,意图分流、检索来源常显、不提供医疗建议;支持麦克风录音提问（服务端 `qwen3-asr-flash` 转写,音频不落盘）与教学示意图识别（`qwen3-vl-plus`,须勾选无病人信息,拒绝病人影像/报告/人脸）
   - 数据来源、许可与"仅用于学习展示"用途提示
 - **输入/数据**:自制的静态示意资产——`structures.json` + WebP/PNG 切面 + GLB 网格。来源为 BodyParts3D（CC BY 4.0）派生几何 + 自制左心耳。
   - 助手知识库是 32 条改写资料（人卫《系统解剖学》《生理学》《诊断学》《医学影像学》《内科学》与国内指南,版权保留、仅事实引用 / 本站自述）,全部来源链接均为国内可访问站点,见 `NOTICE.md` §2a。
@@ -39,7 +39,7 @@
 | 样式 | CSS Modules | 组件内聚,不额外引框架;若后续需要再换 Tailwind |
 | 测试 | vitest（前端 + 助手纯逻辑）+ pytest（`tools/` 资产脚本） | 与两类代码语言匹配 |
 | 格式/静态检查 | ESLint + Prettier（前端）、ruff（Python）、`tsc --noEmit`、`deno check`（Function 入口） | 对应三类代码的可机检门禁;`functions/index.ts` 只由 Deno 检查 |
-| 打包/运行 | `vite build` 静态产物 + **Qoder Sites Functions（Deno）** 提供同源 `/functions/v1/app/chat` | 静态托管放不了密钥;Function 调 DashScope OpenAI 兼容接口,`DASHSCOPE_API_KEY` 由平台以应用 Secret 注入、只在服务端读取 |
+| 打包/运行 | `vite build` 静态产物 + **Qoder Sites Functions（Deno）** 提供同源 `/functions/v1/app/chat` 与 `/functions/v1/app/transcribe` | 静态托管放不了密钥;Function 调 DashScope OpenAI 兼容接口（`qwen3-asr-flash` 转写 / `qwen3-vl-plus` 识图复用同一端点）,`DASHSCOPE_API_KEY` 由平台以应用 Secret 注入、只在服务端读取;音频与图片只在请求生命周期内存在,不落盘、不写日志 |
 | CI | GitHub Actions（PR 触发） | 见 §5 偏离说明:**只做 CI** |
 | CD | **Qoder Sites**（由 Qoder 的 sites 工具链发布,非 Actions runner） | 赛题硬性要求评委入口必须是 Sites 公开地址;发布含助手版本时 `prepare_site` 必须带 `functionDirectory: "functions"` |
 
@@ -53,12 +53,12 @@ tianchiCompetition/
 ├── src/                       # 前端源码
 │   ├── main.tsx / App.tsx
 │   ├── components/            # InfoCard / TriView / HeartModel（懒加载）/ AssistantPanel / CtViewer / CirculationDemo / CirculationDiagram2D / QuizModal / HeartScene（Three.js 3D 心脏,懒加载）;展签索引直接在 App.tsx
-│   ├── data/                  # structures.json 加载与校验、助手 SSE 客户端、心动周期与左右心视角文案（chambers.ts）、血流上下游映射（flow.ts）、双时间尺度与互动关卡（circulationLoop.ts）、3D 场景清单与配色（heartScene.ts）、平滑网格绑定与双套医学配色（palettes.ts）、程序化心肌肌理与左心耳雕塑网格（bioSurface.ts）、X 光聚焦状态（heart.ts）、WebGL 探测（webgl.ts）（纯函数,便于测试）
+│   ├── data/                  # structures.json 加载与校验、助手 SSE 客户端与语音转写客户端（assistant.ts）、录音/图片预处理常量与压缩（media.ts）、心动周期与左右心视角文案（chambers.ts）、血流上下游映射（flow.ts）、双时间尺度与互动关卡（circulationLoop.ts）、3D 场景清单与配色（heartScene.ts）、平滑网格绑定与双套医学配色（palettes.ts）、程序化心肌肌理与左心耳雕塑网格（bioSurface.ts）、X 光聚焦状态（heart.ts）、WebGL 探测（webgl.ts）（纯函数,便于测试）
 │   ├── circulation.css        # 血液循环演示覆盖层样式（深蓝网格舞台、工具栏、图例、CSS2D 标签、窄屏布局,z-index 60 在助手之上）
 │   └── types/
 ├── functions/                 # Qoder Sites Functions（Deno,仅站点托管时运行）
-│   ├── index.ts               # /chat SSE + /health;限流、并发、超时、降级
-│   ├── app/                   # 意图/检索/提示词/回合/focus/llm 配置（由 vitest 覆盖）
+│   ├── index.ts               # /chat SSE（文字 + 识图）+ /transcribe 语音转写 + /health;限流、并发、超时、降级
+│   ├── app/                   # 意图/检索/提示词/回合/focus/llm 配置/媒体 data URL 校验（由 vitest 覆盖）
 │   ├── knowledge/             # 32 条资料（TS 模块,来源全部为国内可访问站点）
 │   └── sse.mjs                # SSE 读写工具（Function 与浏览器共用约定）
 ├── public/

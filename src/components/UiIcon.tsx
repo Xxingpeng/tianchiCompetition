@@ -35,6 +35,20 @@ const PATHS = {
     </>
   ),
   check: <path d="m3.5 8.4 2.9 2.9 6.1-6.6" />,
+  mic: (
+    <>
+      <rect x="6" y="2.2" width="4" height="7" rx="2" />
+      <path d="M3.8 7.6a4.2 4.2 0 0 0 8.4 0M8 11.8v2M5.8 13.8h4.4" />
+    </>
+  ),
+  image: (
+    <>
+      <rect x="2.4" y="3.2" width="11.2" height="9.6" rx="1.4" />
+      <circle cx="5.9" cy="6.4" r="1.1" />
+      <path d="m3.2 11.6 3.1-3.1 2.4 2.4 1.7-1.7 2.4 2.4" />
+    </>
+  ),
+  stop: <rect x="4.6" y="4.6" width="6.8" height="6.8" rx="1" fill="currentColor" stroke="none" />,
   "arrow-left": <path d="M13 8H3M6.5 4.5 3 8l3.5 3.5" />,
   "chevron-left": <path d="M10 3.5 5.5 8l4.5 4.5" />,
   "chevron-right": <path d="M6 3.5 10.5 8 6 12.5" />,

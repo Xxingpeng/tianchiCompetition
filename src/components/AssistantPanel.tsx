@@ -10,8 +10,20 @@ import {
 } from "react";
 import xiaoxinFace from "../assets/xiaoxin-face.webp";
 import xiaoxinSit from "../assets/xiaoxin.webp";
-import { askAssistant, type AssistantSource } from "../data/assistant";
+import {
+  askAssistant,
+  transcribeAudio,
+  type AssistantImage,
+  type AssistantSource,
+} from "../data/assistant";
 import type { CtContext } from "../data/ct";
+import {
+  formatRecordingTime,
+  MAX_RECORDING_MS,
+  MIN_RECORDING_MS,
+  preferredAudioMime,
+  prepareImage,
+} from "../data/media";
 import { peekFor } from "../data/peek";
 import type { StructureRecord } from "../types";
 import { UiIcon } from "./UiIcon";
@@ -27,7 +39,11 @@ interface Turn {
   failed?: boolean;
   visibleSources?: number;
   ask?: string;
+  askImage?: AssistantImage;
+  image?: AssistantImage;
 }
+
+const IMAGE_ONLY_QUESTION = "请识别这张教学图里的解剖结构，并说明它们的位置关系。";
 
 function welcomeTurn(structureCount?: number): Turn {
   const scope =
@@ -35,7 +51,7 @@ function welcomeTurn(structureCount?: number): Turn {
   return {
     id: "welcome",
     role: "assistant",
-    text: `你好，我是小心。${scope}瓣膜、传导系统、血流等内容可以直接问我，也可以问常见心血管疾病的概念，或 CT 的窗宽窗位这类基础知识。每个回答都会列出所用资料的来源。`,
+    text: `你好，我是小心。${scope}瓣膜、传导系统、血流等内容可以直接问我，也可以问常见心血管疾病的概念，或 CT 的窗宽窗位这类基础知识。解剖问答会列出所用资料的来源；也可以发教学示意图给我识别。`,
     sources: [],
     degraded: false,
   };
@@ -196,6 +212,28 @@ export function AssistantPanel({
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [image, setImage] = useState<AssistantImage | null>(null);
+  const [imageConsent, setImageConsent] = useState(false);
+  const [imageBusy, setImageBusy] = useState(false);
+  const [mediaError, setMediaError] = useState("");
+  const [recording, setRecording] = useState(false);
+  const [recordMs, setRecordMs] = useState(0);
+  const [transcribing, setTranscribing] = useState(false);
+  const [voiceSupported] = useState(
+    () =>
+      preferredAudioMime() !== "" &&
+      typeof navigator !== "undefined" &&
+      typeof navigator.mediaDevices?.getUserMedia === "function",
+  );
+  const fileRef = useRef<HTMLInputElement>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recordStreamRef = useRef<MediaStream | null>(null);
+  const recordChunksRef = useRef<Blob[]>([]);
+  const recordStartRef = useRef(0);
+  const recordTimerRef = useRef<number | null>(null);
+  const voiceAbortRef = useRef<AbortController | null>(null);
+  const voiceCancelRef = useRef(false);
+  const aliveRef = useRef(true);
   const [turns, setTurns] = useState<Turn[]>(() => [welcomeTurn(structureCount)]);
   const [conversationId] = useState(newConversationId);
   const abortRef = useRef<AbortController | null>(null);
@@ -318,6 +356,29 @@ export function AssistantPanel({
     const timer = window.setTimeout(() => setTipOpen(false), TIP_HIDE_MS);
     return () => window.clearTimeout(timer);
   }, [tipOpen]);
+
+  // 卸载时必须放开麦克风与录音计时器，避免页面离开后仍占用设备。
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+      voiceCancelRef.current = true;
+      voiceAbortRef.current?.abort();
+      const recorder = recorderRef.current;
+      recorderRef.current = null;
+      if (recorder && recorder.state !== "inactive") {
+        try {
+          recorder.stop();
+        } catch {
+          // 已停止。
+        }
+      }
+      recordStreamRef.current?.getTracks().forEach((track) => track.stop());
+      recordStreamRef.current = null;
+      if (recordTimerRef.current !== null) window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    };
+  }, []);
 
   // 长时间没被搭理时，小心朝距当前位置最近的一侧缩到视口外，只留一小截等用户来点。
   useEffect(() => {
@@ -627,9 +688,185 @@ export function AssistantPanel({
     setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, ...patch } : turn)));
   }
 
-  async function submit(raw: string) {
-    const text = raw.trim();
-    if (!text || busy) return;
+  function releaseRecorder() {
+    const recorder = recorderRef.current;
+    recorderRef.current = null;
+    if (recorder && recorder.state !== "inactive") {
+      try {
+        recorder.stop();
+      } catch {
+        // 已停止。
+      }
+    }
+    recordStreamRef.current?.getTracks().forEach((track) => track.stop());
+    recordStreamRef.current = null;
+    if (recordTimerRef.current !== null) window.clearInterval(recordTimerRef.current);
+    recordTimerRef.current = null;
+  }
+
+  function cancelVoice() {
+    voiceCancelRef.current = true;
+    voiceAbortRef.current?.abort();
+    voiceAbortRef.current = null;
+    releaseRecorder();
+    recordChunksRef.current = [];
+    setRecording(false);
+    setTranscribing(false);
+    setRecordMs(0);
+  }
+
+  async function startRecording() {
+    if (recording || transcribing || busy || imageBusy) return;
+    setMediaError("");
+    voiceCancelRef.current = false;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (!aliveRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      const mime = preferredAudioMime();
+      const recorder = new MediaRecorder(stream, {
+        ...(mime ? { mimeType: mime } : {}),
+        audioBitsPerSecond: 32_000,
+      });
+      recordChunksRef.current = [];
+      recordStreamRef.current = stream;
+      recorderRef.current = recorder;
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) recordChunksRef.current.push(event.data);
+      };
+      recorder.onstop = () => {
+        const chunks = recordChunksRef.current;
+        recordChunksRef.current = [];
+        const duration = Date.now() - recordStartRef.current;
+        stopRecordTracks();
+        if (!aliveRef.current || voiceCancelRef.current) {
+          setRecording(false);
+          return;
+        }
+        setRecording(false);
+        if (duration < MIN_RECORDING_MS) {
+          setMediaError("录音太短，请说完再点停止。");
+          return;
+        }
+        const blob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
+        if (blob.size === 0) {
+          setMediaError("没有录到声音，请检查麦克风后重试。");
+          return;
+        }
+        const controller = new AbortController();
+        voiceAbortRef.current = controller;
+        setTranscribing(true);
+        setNotice("正在转写语音…");
+        void transcribeAudio(blob, controller.signal)
+          .then((text) => {
+            if (!aliveRef.current) return;
+            setInput((prev) => {
+              const joined = prev.trim() ? `${prev.trimEnd()} ${text}` : text;
+              return joined.slice(0, 400);
+            });
+            setNotice("语音已转成文字");
+            window.requestAnimationFrame(() => inputRef.current?.focus());
+          })
+          .catch((error) => {
+            if (!aliveRef.current) return;
+            if (error instanceof DOMException && error.name === "AbortError") return;
+            setMediaError(error instanceof Error ? error.message : "语音转写失败，请再说一次。");
+          })
+          .finally(() => {
+            if (voiceAbortRef.current === controller) voiceAbortRef.current = null;
+            if (aliveRef.current) setTranscribing(false);
+          });
+      };
+      recorder.start();
+      recordStartRef.current = Date.now();
+      setRecordMs(0);
+      setRecording(true);
+      setNotice("正在听你说话…");
+      recordTimerRef.current = window.setInterval(() => {
+        const elapsed = Date.now() - recordStartRef.current;
+        setRecordMs(elapsed);
+        if (elapsed >= MAX_RECORDING_MS) {
+          const active = recorderRef.current;
+          recorderRef.current = null;
+          if (active && active.state !== "inactive") {
+            try {
+              active.stop();
+            } catch {
+              // 已停止。
+            }
+          }
+        }
+      }, 250);
+    } catch {
+      releaseRecorder();
+      setRecording(false);
+      setMediaError("没有拿到麦克风权限，请在浏览器设置里允许后重试。");
+    }
+  }
+
+  function stopRecordTracks() {
+    recordStreamRef.current?.getTracks().forEach((track) => track.stop());
+    recordStreamRef.current = null;
+    if (recordTimerRef.current !== null) window.clearInterval(recordTimerRef.current);
+    recordTimerRef.current = null;
+  }
+
+  function toggleRecording() {
+    if (!voiceSupported) return;
+    if (recording) {
+      if (recordTimerRef.current !== null) window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+      const active = recorderRef.current;
+      recorderRef.current = null;
+      if (active && active.state !== "inactive") {
+        try {
+          active.stop();
+        } catch {
+          stopRecordTracks();
+          setRecording(false);
+        }
+      } else {
+        stopRecordTracks();
+        setRecording(false);
+      }
+      return;
+    }
+    void startRecording();
+  }
+
+  async function pickImage(file: File | undefined) {
+    if (!file || busy) return;
+    setMediaError("");
+    setImageBusy(true);
+    try {
+      const prepared = await prepareImage(file);
+      if (!aliveRef.current) return;
+      setImage(prepared);
+      setImageConsent(false);
+      window.requestAnimationFrame(() => inputRef.current?.focus());
+    } catch (error) {
+      if (aliveRef.current)
+        setMediaError(error instanceof Error ? error.message : "图片读取失败，请换一张。");
+    } finally {
+      if (aliveRef.current) setImageBusy(false);
+    }
+  }
+
+  function clearImage() {
+    setImage(null);
+    setImageConsent(false);
+    if (fileRef.current) fileRef.current.value = "";
+  }
+
+  async function submit(raw: string, attach: AssistantImage | null = image) {
+    const text = raw.trim() || (attach ? IMAGE_ONLY_QUESTION : "");
+    if ((!text && !attach) || busy || recording || transcribing || imageBusy) return;
+    if (attach && !imageConsent) {
+      setMediaError("请先勾选「仅限教学示意图，不含病人信息」。");
+      return;
+    }
     if (sourceTimer.current !== null) {
       window.clearInterval(sourceTimer.current);
       sourceTimer.current = null;
@@ -648,7 +885,14 @@ export function AssistantPanel({
           ? { ...turn, visibleSources: turn.sources.length }
           : turn,
       ),
-      { id: `user-${assistantId}`, role: "user", text, sources: [], degraded: false },
+      {
+        id: `user-${assistantId}`,
+        role: "user",
+        text,
+        sources: [],
+        degraded: false,
+        image: attach ?? undefined,
+      },
       {
         id: assistantId,
         role: "assistant",
@@ -657,11 +901,14 @@ export function AssistantPanel({
         degraded: false,
         pending: true,
         ask: text,
+        askImage: attach ?? undefined,
       },
     ]);
     setInput("");
+    if (attach) clearImage();
+    setMediaError("");
     setBusy(true);
-    setNotice("正在检索资料…");
+    setNotice(attach ? "正在识别图片…" : "正在检索资料…");
     const controller = new AbortController();
     abortRef.current = controller;
     let streamed = "";
@@ -741,6 +988,7 @@ export function AssistantPanel({
         conversationId,
         focus: focus?.id,
         ct: ct ?? undefined,
+        image: attach ?? undefined,
         history,
         signal: controller.signal,
         onMeta: (sources, mode) => {
@@ -796,6 +1044,7 @@ export function AssistantPanel({
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
     if (event.key === "Escape" && open) {
       event.stopPropagation();
+      cancelVoice();
       setOpen(false);
     }
   }
@@ -870,6 +1119,7 @@ export function AssistantPanel({
                 type="button"
                 className="assistant-shortcut-btn"
                 onClick={() => {
+                  cancelVoice();
                   setOpen(false);
                   onOpenQuiz();
                 }}
@@ -890,6 +1140,9 @@ export function AssistantPanel({
               if (turn.role === "user") {
                 return (
                   <p key={turn.id} className="assistant-bubble user">
+                    {turn.image && (
+                      <img className="assistant-turn-image" src={turn.image.dataUrl} alt="" />
+                    )}
                     {turn.text}
                   </p>
                 );
@@ -901,7 +1154,9 @@ export function AssistantPanel({
                     <p className="assistant-thinking">
                       {turn.sources.length > 0
                         ? `已找到 ${turn.sources.length} 条资料，正在作答…`
-                        : "正在检索资料…"}
+                        : turn.mode === "vision"
+                          ? "正在识别图片…"
+                          : "正在检索资料…"}
                     </p>
                   ) : (
                     <p
@@ -913,13 +1168,14 @@ export function AssistantPanel({
                     </p>
                   )}
                   {turn.mode === "tot" && <p className="assistant-badge">深入模式</p>}
+                  {turn.mode === "vision" && <p className="assistant-badge">教学图识别</p>}
                   {turn.degraded && <p className="assistant-badge">资料摘录 · AI 暂不可用</p>}
                   {turn.failed && turn.ask && (
                     <button
                       type="button"
                       className="assistant-retry"
                       disabled={busy}
-                      onClick={() => void submit(turn.ask ?? "")}
+                      onClick={() => void submit(turn.ask ?? "", turn.askImage ?? null)}
                     >
                       重试这个问题
                     </button>
@@ -945,6 +1201,7 @@ export function AssistantPanel({
                         </ol>
                       )
                     : turn.id !== "welcome" &&
+                      turn.mode !== "vision" &&
                       !turn.pending &&
                       !turn.failed && <p className="assistant-nosource">本次未使用外部资料</p>}
                 </div>
@@ -965,7 +1222,7 @@ export function AssistantPanel({
                     type="button"
                     className="chip"
                     disabled={busy}
-                    onClick={() => void submit(question)}
+                    onClick={() => void submit(question, null)}
                   >
                     {question}
                   </button>
@@ -981,6 +1238,33 @@ export function AssistantPanel({
               void submit(input);
             }}
           >
+            {image && (
+              <div className="assistant-attachment">
+                <img src={image.dataUrl} alt="" />
+                <div className="assistant-attachment-meta">
+                  <span className="assistant-attachment-name">{image.name ?? "教学图片"}</span>
+                  <label className="assistant-consent">
+                    <input
+                      type="checkbox"
+                      checked={imageConsent}
+                      onChange={(event) => {
+                        setImageConsent(event.target.checked);
+                        if (event.target.checked) setMediaError("");
+                      }}
+                    />
+                    仅限教学示意图，不含病人信息
+                  </label>
+                </div>
+                <button
+                  type="button"
+                  className="assistant-attachment-remove"
+                  aria-label="移除图片"
+                  onClick={clearImage}
+                >
+                  <UiIcon name="close" />
+                </button>
+              </div>
+            )}
             <label htmlFor="assistant-question" className="visually-hidden">
               向助手提问
             </label>
@@ -999,6 +1283,57 @@ export function AssistantPanel({
                 }
               }}
             />
+            <div className="assistant-tools">
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="visually-hidden"
+                aria-label="选择教学图片"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  void pickImage(file);
+                }}
+              />
+              <button
+                type="button"
+                className="assistant-tool"
+                aria-label="添加教学图片"
+                title="添加教学图片"
+                disabled={busy || imageBusy || recording || transcribing}
+                onClick={() => fileRef.current?.click()}
+              >
+                <UiIcon name="image" />
+              </button>
+              {voiceSupported && (
+                <button
+                  type="button"
+                  className={`assistant-tool${recording ? " is-recording" : ""}`}
+                  aria-label={recording ? "结束录音并转写" : "语音输入"}
+                  title={recording ? "结束录音并转写" : "语音输入"}
+                  aria-pressed={recording}
+                  disabled={busy || imageBusy || transcribing}
+                  onClick={toggleRecording}
+                >
+                  <UiIcon name={recording ? "stop" : "mic"} />
+                </button>
+              )}
+              {(recording || transcribing || imageBusy) && (
+                <span className="assistant-media-state" role="status">
+                  {recording
+                    ? `正在聆听 ${formatRecordingTime(recordMs)} / 1:00`
+                    : imageBusy
+                      ? "正在处理图片…"
+                      : "正在转写…"}
+                </span>
+              )}
+              {mediaError && (
+                <span className="assistant-media-error" role="alert">
+                  {mediaError}
+                </span>
+              )}
+            </div>
             <div className="assistant-actions">
               <p className="assistant-hint">Enter 发送 · Shift+Enter 换行 · 最多 400 字</p>
               {busy ? (
@@ -1006,14 +1341,26 @@ export function AssistantPanel({
                   停止
                 </button>
               ) : (
-                <button type="submit" className="assistant-send" disabled={!input.trim()}>
+                <button
+                  type="submit"
+                  className="assistant-send"
+                  disabled={
+                    (!input.trim() && !image) ||
+                    Boolean(image && !imageConsent) ||
+                    imageBusy ||
+                    recording ||
+                    transcribing
+                  }
+                >
                   发送
                 </button>
               )}
             </div>
           </form>
 
-          <p className="assistant-foot">切面与 3D 为教学示意，不是真实病例影像。</p>
+          <p className="assistant-foot">
+            切面与 3D 为教学示意，不是真实病例影像。请勿上传病人影像、报告或人脸。
+          </p>
         </section>
       )}
 
@@ -1096,6 +1443,7 @@ export function AssistantPanel({
             return;
           }
           if (!open) playNod();
+          else cancelVoice();
           setOpen((value) => !value);
         }}
       >

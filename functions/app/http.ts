@@ -1,11 +1,18 @@
 export const MAX_BODY_BYTES = 12 * 1024;
+// 图片按约 1024px JPEG 压缩后 Base64 通常不足 500 KB；留 3 MB 给网关与边界情况。
+export const MAX_CHAT_BODY_BYTES = 3 * 1024 * 1024;
+// 录音上限 60 秒、32 kbps Opus 约 240 KB；8 MB 足以覆盖不同浏览器的编码差异。
+export const MAX_AUDIO_BODY_BYTES = 8 * 1024 * 1024;
 
 export type BodyReadResult =
   { ok: true; text: string } | { ok: false; reason: "too_large" | "unreadable" };
 
-export async function readRequestBody(request: Request): Promise<BodyReadResult> {
+export async function readRequestBody(
+  request: Request,
+  maxBytes = MAX_BODY_BYTES,
+): Promise<BodyReadResult> {
   const declared = Number(request.headers.get("content-length") ?? "0");
-  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
+  if (Number.isFinite(declared) && declared > maxBytes) {
     return { ok: false, reason: "too_large" };
   }
   if (!request.body) return { ok: true, text: "" };
@@ -19,7 +26,7 @@ export async function readRequestBody(request: Request): Promise<BodyReadResult>
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > MAX_BODY_BYTES) {
+      if (bytes > maxBytes) {
         await reader.cancel().catch(() => undefined);
         return { ok: false, reason: "too_large" };
       }
