@@ -45,20 +45,6 @@ const VALVE_WORD: Record<ValveState, string> = {
 
 const VIEWS: readonly SceneFocus[] = ["overview", "left", "right"];
 
-// 手术刀提示用的结构中文名；缺省时回退到部件 id。
-const CUT_PART_LABELS: Record<string, string> = {
-  "ventricle-wall": "心室壁",
-  "atrium-wall-left": "左心房壁",
-  "atrium-wall-right": "右心房壁",
-  aorta: "主动脉",
-  "pulmonary-trunk": "肺动脉",
-  svc: "上腔静脉",
-  ivc: "下腔静脉",
-  "lung-right": "右肺",
-  "lung-left": "左肺",
-  airway: "气管与支气管",
-};
-
 const TABS: readonly { id: CirculationTab; label: string; badge: string }[] = [
   { id: "heartbeat", label: "心动周期演示", badge: "五期搏动" },
   { id: "rbc", label: "双循环路径追踪", badge: "12 站闭环" },
@@ -89,12 +75,9 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
   const [phaseId, setPhaseId] = useState<ChamberPhaseId>("fill");
   const [playing, setPlaying] = useState(() => !prefersReducedMotion());
   const [speed, setSpeed] = useState<number>(1);
-  // 进入演示先看到一颗完整闭合的心脏；由顶部「打开左心 / 打开右心」或手术刀剖开。
+  // 进入演示先看到一颗完整闭合的心脏；由顶部「打开左心 / 打开右心」剖开。
   const [open, setOpen] = useState(0);
   const [focus, setFocus] = useState<SceneFocus>("overview");
-  const [scalpel, setScalpel] = useState(false);
-  const [freeCutPart, setFreeCutPart] = useState<string | null>(null);
-  const [cutEpoch, setCutEpoch] = useState(0);
   const [seek, setSeek] = useState({ ms: 0, token: 0 });
   const [restartToken, setRestartToken] = useState(0);
   // 心跳解说只在用户点选某一期后出现；示教控制先完整亮相，再收成下拉导航。
@@ -220,14 +203,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
   /** 顶部按钮：切到对应心侧并剖开，展示这一侧怎样泵血。 */
   function openSide(side: SceneFocus): void {
     setFocus(side);
-    setScalpel(false);
-    clearFreeCut();
     setOpen(0.86);
-  }
-
-  function clearFreeCut(): void {
-    setFreeCutPart(null);
-    setCutEpoch((epoch) => epoch + 1);
   }
 
   function stepStation(delta: 1 | -1): void {
@@ -348,26 +324,8 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                 <button type="button" className="circ-cut-toggle" onClick={() => openSide("right")}>
                   打开右心
                 </button>
-                <button
-                  type="button"
-                  className={`circ-scalpel${scalpel ? " is-on" : ""}`}
-                  aria-pressed={scalpel}
-                  title="拿起手术刀后，点选任意结构即可切开，按住向下拖动加深切口；右键拖动旋转视角"
-                  onClick={() => setScalpel((on) => !on)}
-                >
-                  <ScalpelIcon />
-                  手术刀
-                </button>
                 {open > 0.01 && (
-                  <button
-                    type="button"
-                    className="circ-cut-toggle"
-                    onClick={() => {
-                      setScalpel(false);
-                      clearFreeCut();
-                      setOpen(0);
-                    }}
-                  >
+                  <button type="button" className="circ-cut-toggle" onClick={() => setOpen(0)}>
                     合上心脏
                   </button>
                 )}
@@ -447,9 +405,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                   onPhaseChange={handlePhaseChange}
                   highlightParts={inspectParts}
                   regurgitation={regurgitation}
-                  scalpel={scalpel}
-                  cutEpoch={cutEpoch}
-                  onFreeCut={setFreeCutPart}
                   onWebGLFailed={() => setWebglFailed(true)}
                   onReady={() => setSceneReady(true)}
                 />
@@ -484,16 +439,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
               含氧较高（鲜红）
             </span>
           </div>
-          {supported && scalpel && (
-            <div className="scalpel-hint">
-              <span>点选要切开的结构，按住向下拖动加深切口；右键拖动旋转视角</span>
-              {freeCutPart && (
-                <button type="button" className="diagram-btn" onClick={clearFreeCut}>
-                  复原{CUT_PART_LABELS[freeCutPart] ?? "切面"}
-                </button>
-              )}
-            </div>
-          )}
         </figure>
 
         {/* 有 WebGL 时，除心跳模式显示紧凑 2D 联动小窗外，其余两大模式展开 2D 交互主面板 */}
@@ -858,22 +803,5 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
         </footer>
       )}
     </div>
-  );
-}
-
-/** 手术刀图标：斜柄 + 柳叶刀片，与画布上的刀形光标同一造型。 */
-function ScalpelIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
-      <path
-        d="M3.4 20.6 10.2 13.8"
-        stroke="currentColor"
-        strokeWidth="2.6"
-        strokeLinecap="round"
-        fill="none"
-      />
-      <path d="M10 14 18.6 5.4 21 7.8 12.4 16.4Z" fill="currentColor" />
-      <path d="M18.6 5.4 20.2 3.8 22.4 6 21 7.8Z" fill="currentColor" opacity="0.55" />
-    </svg>
   );
 }

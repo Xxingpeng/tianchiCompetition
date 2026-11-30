@@ -16,9 +16,9 @@ function cloneManifest(): Record<string, unknown> {
 }
 
 describe("3D 循环资产清单", () => {
-  it("22 个部件（心脏 19 + 双肺 + 气管树）都在预算内、文件唯一", () => {
-    expect(manifest.parts).toHaveLength(22);
-    expect(new Set(manifest.parts.map((part) => part.id)).size).toBe(22);
+  it("19 个心脏部件都在预算内、文件唯一", () => {
+    expect(manifest.parts).toHaveLength(19);
+    expect(new Set(manifest.parts.map((part) => part.id)).size).toBe(19);
     for (const part of manifest.parts) {
       expect(part.file).toBe(`circulation/${part.id}.glb`);
       expect(part.faces).toBeGreaterThan(0);

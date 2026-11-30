@@ -208,7 +208,7 @@ export function AssistantPanel({
   const [dragging, setDragging] = useState(false);
   const [nodding, setNodding] = useState(false);
   const [peeking, setPeeking] = useState(false);
-  const [peekShift, setPeekShift] = useState({ x: 0, y: 0 });
+  const [peekShift, setPeekShift] = useState(0);
   const [idleStamp, setIdleStamp] = useState(0);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -381,7 +381,7 @@ export function AssistantPanel({
     };
   }, []);
 
-  // 长时间没被搭理时，小心朝距当前位置最近的一侧缩到视口外，只留一小截等用户来点。
+  // 长时间没被搭理时，小心统一向下沉到视口底边、只露头等用户来点。
   useEffect(() => {
     if (open || dragging || peeking) return;
     let timer: number | null = null;
@@ -396,7 +396,7 @@ export function AssistantPanel({
         const rect = el.getBoundingClientRect();
         const peek = peekFor(rect, { width: window.innerWidth, height: window.innerHeight });
         if (!peek) return;
-        setPeekShift({ x: peek.x, y: peek.y });
+        setPeekShift(peek.y);
         setPeeking(true);
       }, IDLE_PEEK_MS);
     };
@@ -1428,14 +1428,7 @@ export function AssistantPanel({
         className={`assistant-launcher${dragging ? " is-dragging" : ""}${nodding ? " is-nodding" : ""}${
           peeking ? " is-peeking" : ""
         }`}
-        style={
-          peeking
-            ? ({
-                "--assistant-peek-x": `${peekShift.x}px`,
-                "--assistant-peek": `${peekShift.y}px`,
-              } as CSSProperties)
-            : undefined
-        }
+        style={peeking ? ({ "--assistant-peek": `${peekShift}px` } as CSSProperties) : undefined}
         aria-expanded={open}
         aria-controls={open ? "assistant-panel" : undefined}
         onPointerDown={startDrag}

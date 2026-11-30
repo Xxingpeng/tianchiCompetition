@@ -255,42 +255,6 @@
   background: var(--stage-gray-2);
 }
 
-/* 手术刀：拿起后只换 1px 边框色，不加辉光。 */
-.circ-scalpel {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.4rem 0.8rem;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--stage-gray-2);
-  color: var(--ink);
-  font: inherit;
-  font-size: var(--ui-size);
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.circ-scalpel:hover {
-  border-color: rgb(255 255 255 / 24%);
-}
-
-.circ-scalpel.is-on {
-  border-color: rgb(251 191 36 / 60%);
-  background: var(--stage-gray-2);
-  color: #fde68a;
-  box-shadow: none;
-}
-
-/* 刀形光标：斜握的不锈钢手术刀，热点在刀尖。 */
-.heart-scene-canvas.is-scalpel {
-  cursor:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M4 28 L15 17' stroke='%2331404e' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M14 18 L27 5 L30 8 L17 21 Z' fill='%23e8eef4' stroke='%236b7683' stroke-width='1'/%3E%3C/svg%3E")
-      30 4,
-    crosshair;
-}
-
 .circ-close {
   display: inline-flex;
   align-items: center;
@@ -753,29 +717,6 @@
 .circ-copy-close:hover {
   border-color: rgb(255 255 255 / 22%);
   color: var(--ink);
-}
-
-.scalpel-hint {
-  position: absolute;
-  left: 50%;
-  bottom: 0.9rem;
-  z-index: 6;
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  max-width: min(36rem, calc(100% - 2rem));
-  padding: 0.45rem 0.6rem 0.45rem 0.85rem;
-  border: 1px solid rgb(255 143 154 / 28%);
-  border-radius: 999px;
-  background: rgb(12 7 8 / 82%);
-  color: rgb(255 255 255 / 78%);
-  font-size: var(--ui-small);
-  transform: translateX(-50%);
-  pointer-events: auto;
-}
-
-.scalpel-hint .diagram-btn {
-  flex: none;
 }
 
 .circ-step {

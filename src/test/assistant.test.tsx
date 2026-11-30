@@ -257,12 +257,12 @@ describe("AssistantPanel", () => {
       act(() => {
         vi.advanceTimersByTime(45000);
       });
-      const visible = Math.max(28, Math.round(100 * 0.36));
+      const visible = Math.max(28, Math.round(150 * 0.36));
       expect(button).toHaveClass("is-peeking");
-      expect(button.style.getPropertyValue("--assistant-peek-x")).toBe(
-        `${window.innerWidth - 900 - visible}px`,
+      expect(button.style.getPropertyValue("--assistant-peek-x")).toBe("");
+      expect(button.style.getPropertyValue("--assistant-peek")).toBe(
+        `${window.innerHeight - 300 - visible}px`,
       );
-      expect(button.style.getPropertyValue("--assistant-peek")).toBe("0px");
 
       fireEvent.click(button);
       expect(button).not.toHaveClass("is-peeking");

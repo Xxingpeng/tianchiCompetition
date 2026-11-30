@@ -76,7 +76,7 @@ describe("CirculationDemo", () => {
     expect(screen.getByText(/心动周期 1 \/ 5/)).toBeInTheDocument();
   });
 
-  it("有 WebGL 时闭合入场：打开左右心直接剖开并切到对应泵血视角，手术刀可拿起放下", async () => {
+  it("有 WebGL 时闭合入场：打开左右心直接剖开并切到对应泵血视角", async () => {
     vi.spyOn(webgl, "hasWebGL").mockReturnValueOnce(true).mockReturnValue(false);
     const user = userEvent.setup();
     render(<CirculationDemo onClose={() => undefined} />);
@@ -92,13 +92,6 @@ describe("CirculationDemo", () => {
     await user.click(screen.getByRole("button", { name: "打开左心" }));
     expect(screen.getByRole("button", { name: "左心" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("86%")).toBeInTheDocument();
-
-    const scalpel = screen.getByRole("button", { name: /手术刀/ });
-    expect(scalpel).toHaveAttribute("aria-pressed", "false");
-    await user.click(scalpel);
-    expect(scalpel).toHaveAttribute("aria-pressed", "true");
-    await user.click(scalpel);
-    expect(scalpel).toHaveAttribute("aria-pressed", "false");
 
     await user.click(screen.getByRole("button", { name: "打开右心" }));
     expect(screen.getByRole("button", { name: "右心" })).toHaveAttribute("aria-pressed", "true");
