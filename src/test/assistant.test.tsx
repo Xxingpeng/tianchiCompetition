@@ -224,7 +224,8 @@ describe("AssistantPanel", () => {
     expect(button).not.toHaveClass("is-dragging");
 
     const host = button.parentElement!;
-    expect(host.style.transform).toBe("translate(60px, -40px)");
+    expect(host.style.getPropertyValue("--assistant-launcher-dx")).toBe("60px");
+    expect(host.style.getPropertyValue("--assistant-launcher-dy")).toBe("-40px");
     expect(localStorage.getItem("anatomy-sketch-assistant-offset")).toBe(
       JSON.stringify({ dx: 60, dy: -40 }),
     );
@@ -237,7 +238,31 @@ describe("AssistantPanel", () => {
     unmount();
     render(<AssistantPanel focus={null} />);
     const again = screen.getByRole("button", { name: "问问小心" });
-    expect(again.parentElement!.style.transform).toBe("translate(60px, -40px)");
+    expect(again.parentElement!.style.getPropertyValue("--assistant-launcher-dx")).toBe("60px");
+    expect(again.parentElement!.style.getPropertyValue("--assistant-launcher-dy")).toBe("-40px");
+  });
+
+  it("拖动会话框只移动会话框，小心留在原地", () => {
+    render(<AssistantPanel focus={null} />);
+    const button = screen.getByRole("button", { name: "问问小心" });
+    fireEvent.click(button);
+    const panel = screen.getByRole("region", { name: "小心 · 心脏学习助手" });
+    const header = panel.querySelector<HTMLElement>(".assistant-head")!;
+    const host = button.parentElement!;
+
+    fireEvent.pointerDown(header, { button: 0, pointerId: 7, clientX: 1000, clientY: 300 });
+    fireEvent.pointerMove(header, { pointerId: 7, clientX: 940, clientY: 350 });
+    expect(panel).toHaveClass("is-panel-dragging");
+    expect(host.style.getPropertyValue("--assistant-panel-dx")).toBe("-60px");
+    expect(host.style.getPropertyValue("--assistant-panel-dy")).toBe("50px");
+    expect(host.style.getPropertyValue("--assistant-launcher-dx")).toBe("0px");
+    fireEvent.pointerUp(header, { pointerId: 7, clientX: 940, clientY: 350 });
+
+    expect(panel).not.toHaveClass("is-panel-dragging");
+    expect(localStorage.getItem("anatomy-sketch-assistant-panel-offset")).toBe(
+      JSON.stringify({ dx: -60, dy: 50 }),
+    );
+    expect(localStorage.getItem("anatomy-sketch-assistant-offset")).toBeNull();
   });
 
   it("点击打开面板时小心点头回应，随后恢复待机", () => {
@@ -277,6 +302,31 @@ describe("AssistantPanel", () => {
       expect(button).not.toHaveClass("is-peeking");
       expect(screen.queryByRole("region", { name: "小心 · 心脏学习助手" })).toBeNull();
 
+      act(() => {
+        vi.advanceTimersByTime(520);
+      });
+      expect(screen.getByRole("region", { name: "小心 · 心脏学习助手" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("面板开着聊天时，长时间没点小心也会沉回底边只露头", () => {
+    vi.useFakeTimers();
+    try {
+      render(<AssistantPanel focus={null} />);
+      const button = screen.getByRole("button", { name: "问问小心" });
+      fireEvent.click(button);
+      expect(screen.getByRole("region", { name: "小心 · 心脏学习助手" })).toBeInTheDocument();
+      mockRightLauncherRect(button);
+
+      act(() => {
+        vi.advanceTimersByTime(45000);
+      });
+      expect(button).toHaveClass("is-peeking");
+
+      fireEvent.click(button);
+      expect(button).not.toHaveClass("is-peeking");
       act(() => {
         vi.advanceTimersByTime(520);
       });

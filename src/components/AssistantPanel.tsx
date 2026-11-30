@@ -94,6 +94,7 @@ const IDLE_PEEK_MS = 45000;
 const PEEK_RETURN_MS = 520;
 
 const OFFSET_KEY = "anatomy-sketch-assistant-offset";
+const PANEL_OFFSET_KEY = "anatomy-sketch-assistant-panel-offset";
 const DRAG_MARGIN = 8;
 const DRAG_THRESHOLD = 6;
 
@@ -102,9 +103,9 @@ interface Offset {
   dy: number;
 }
 
-function savedOffset(): Offset {
+function readOffset(key: string): Offset {
   try {
-    const raw = localStorage.getItem(OFFSET_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return { dx: 0, dy: 0 };
     const parsed = JSON.parse(raw) as Partial<Offset>;
     if (Number.isFinite(parsed.dx) && Number.isFinite(parsed.dy)) {
@@ -116,12 +117,28 @@ function savedOffset(): Offset {
   return { dx: 0, dy: 0 };
 }
 
-function persistOffset(offset: Offset) {
+function writeOffset(key: string, offset: Offset) {
   try {
-    localStorage.setItem(OFFSET_KEY, JSON.stringify(offset));
+    localStorage.setItem(key, JSON.stringify(offset));
   } catch {
     // 只影响下次进站的位置记忆。
   }
+}
+
+function savedOffset(): Offset {
+  return readOffset(OFFSET_KEY);
+}
+
+function persistOffset(offset: Offset) {
+  writeOffset(OFFSET_KEY, offset);
+}
+
+function savedPanelOffset(): Offset {
+  return readOffset(PANEL_OFFSET_KEY);
+}
+
+function persistPanelOffset(offset: Offset) {
+  writeOffset(PANEL_OFFSET_KEY, offset);
 }
 
 const PANEL_WIDTH_KEY = "anatomy-sketch-assistant-width";
@@ -250,6 +267,18 @@ export function AssistantPanel({
   const containerRef = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState<Offset>(savedOffset);
   const offsetRef = useRef(offset);
+  const [panelOffset, setPanelOffset] = useState<Offset>(savedPanelOffset);
+  const panelOffsetRef = useRef(panelOffset);
+  const [panelDragging, setPanelDragging] = useState(false);
+  const panelDragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    baseDx: number;
+    baseDy: number;
+    rect: DOMRect | null;
+    moved: boolean;
+  } | null>(null);
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -276,9 +305,10 @@ export function AssistantPanel({
   const openChangeRef = useRef(onOpenChange);
   const widthChangeRef = useRef(onWidthChange);
 
-  const clampToViewport = useCallback(() => {
-    const el = containerRef.current;
-    if (!el) return;
+  // 玩偶与会话面板各记各的位移：拖动一边不会带走另一边。
+  const clampLauncher = useCallback(() => {
+    const el = launcherRef.current;
+    if (!el || el.classList.contains("is-peeking")) return;
     const rect = el.getBoundingClientRect();
     if (!rect.width && !rect.height) return;
     let { dx, dy } = offsetRef.current;
@@ -297,16 +327,41 @@ export function AssistantPanel({
     persistOffset(next);
   }, []);
 
+  const clampPanel = useCallback(() => {
+    const el = panelRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (!rect.width && !rect.height) return;
+    let { dx, dy } = panelOffsetRef.current;
+    if (rect.left < DRAG_MARGIN) dx += DRAG_MARGIN - rect.left;
+    else if (rect.right > window.innerWidth - DRAG_MARGIN) {
+      dx += window.innerWidth - DRAG_MARGIN - rect.right;
+    }
+    if (rect.top < DRAG_MARGIN) dy += DRAG_MARGIN - rect.top;
+    else if (rect.bottom > window.innerHeight - DRAG_MARGIN) {
+      dy += window.innerHeight - DRAG_MARGIN - rect.bottom;
+    }
+    if (dx === panelOffsetRef.current.dx && dy === panelOffsetRef.current.dy) return;
+    const next = { dx, dy };
+    panelOffsetRef.current = next;
+    setPanelOffset(next);
+    persistPanelOffset(next);
+  }, []);
+
   useLayoutEffect(() => {
-    clampToViewport();
-    window.addEventListener("resize", clampToViewport);
-    return () => window.removeEventListener("resize", clampToViewport);
-  }, [clampToViewport]);
+    const clampAll = () => {
+      clampLauncher();
+      clampPanel();
+    };
+    clampAll();
+    window.addEventListener("resize", clampAll);
+    return () => window.removeEventListener("resize", clampAll);
+  }, [clampLauncher, clampPanel]);
 
   useEffect(() => {
     if (!open) return;
     const frame = window.requestAnimationFrame(() => {
-      clampToViewport();
+      clampPanel();
       const current = heightRef.current;
       if (current !== null) {
         const next = clampPanelHeight(
@@ -320,7 +375,7 @@ export function AssistantPanel({
       }
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [open, clampToViewport]);
+  }, [open, clampPanel]);
 
   useEffect(() => {
     function handleResize() {
@@ -381,9 +436,10 @@ export function AssistantPanel({
     };
   }, []);
 
-  // 长时间没被搭理时，小心统一向下沉到视口底边、只露头等用户来点。
+  // 长时间没被搭理时，小心统一向下沉到视口底边、只露头等用户来点；
+  // 面板开着聊天也一样，隔一阵没点就把玩偶收回底边。
   useEffect(() => {
-    if (open || dragging || peeking) return;
+    if (dragging || peeking) return;
     let timer: number | null = null;
     const arm = () => {
       if (timer !== null) window.clearTimeout(timer);
@@ -414,7 +470,7 @@ export function AssistantPanel({
       if (timer !== null) window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [open, dragging, peeking, idleStamp]);
+  }, [dragging, peeking, idleStamp]);
 
   useEffect(() => {
     if (!peeking) return;
@@ -519,12 +575,12 @@ export function AssistantPanel({
     }
   }
 
-  // 按住小心拖动整组（气泡、面板跟着走）；位移限制在视口内并记忆到 localStorage。
+  // 按住小心只拖动玩偶与招呼气泡；位移限制在视口内并记忆到 localStorage。
   function startDrag(event: PointerEvent<HTMLButtonElement>) {
     if (event.button !== 0) return;
     noteActivity();
     suppressClickRef.current = false;
-    const rect = containerRef.current?.getBoundingClientRect() ?? null;
+    const rect = launcherRef.current?.getBoundingClientRect() ?? null;
     dragRef.current = {
       pointerId: event.pointerId,
       startX: event.clientX,
@@ -590,6 +646,71 @@ export function AssistantPanel({
     event.currentTarget.style.removeProperty("--assistant-lean");
     suppressClickRef.current = true;
     persistOffset(offsetRef.current);
+  }
+
+  // 按住面板标题栏只移动会话框，玩偶留在原地。
+  function startPanelDrag(event: PointerEvent<HTMLElement>) {
+    if (event.button !== 0) return;
+    if ((event.target as Element | null)?.closest("button")) return;
+    noteActivity();
+    panelDragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      baseDx: panelOffsetRef.current.dx,
+      baseDy: panelOffsetRef.current.dy,
+      rect: panelRef.current?.getBoundingClientRect() ?? null,
+      moved: false,
+    };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // 合成指针或旧浏览器不支持捕获时，仍按普通指针事件拖动。
+    }
+  }
+
+  function movePanelDrag(event: PointerEvent<HTMLElement>) {
+    const drag = panelDragRef.current;
+    if (drag?.pointerId !== event.pointerId) return;
+    const rawDx = event.clientX - drag.startX;
+    const rawDy = event.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(rawDx, rawDy) < DRAG_THRESHOLD) return;
+    if (!drag.moved) setPanelDragging(true);
+    drag.moved = true;
+    let dx = drag.baseDx + rawDx;
+    let dy = drag.baseDy + rawDy;
+    const rect = drag.rect;
+    if (rect && (rect.width || rect.height)) {
+      const left = rect.left + rawDx;
+      const right = rect.right + rawDx;
+      const top = rect.top + rawDy;
+      const bottom = rect.bottom + rawDy;
+      if (left < DRAG_MARGIN) dx += DRAG_MARGIN - left;
+      else if (right > window.innerWidth - DRAG_MARGIN) {
+        dx += window.innerWidth - DRAG_MARGIN - right;
+      }
+      if (top < DRAG_MARGIN) dy += DRAG_MARGIN - top;
+      else if (bottom > window.innerHeight - DRAG_MARGIN) {
+        dy += window.innerHeight - DRAG_MARGIN - bottom;
+      }
+    }
+    panelOffsetRef.current = { dx, dy };
+    setPanelOffset({ dx, dy });
+    event.preventDefault();
+  }
+
+  function endPanelDrag(event: PointerEvent<HTMLElement>) {
+    const drag = panelDragRef.current;
+    if (drag?.pointerId !== event.pointerId) return;
+    panelDragRef.current = null;
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // 指针已释放时忽略。
+    }
+    if (!drag.moved) return;
+    setPanelDragging(false);
+    persistPanelOffset(panelOffsetRef.current);
   }
 
   function startResize(event: PointerEvent<HTMLDivElement>) {
@@ -1055,6 +1176,7 @@ export function AssistantPanel({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLElement>) {
+    noteActivity();
     if (event.key === "Escape" && open) {
       event.stopPropagation();
       cancelVoice();
@@ -1067,9 +1189,12 @@ export function AssistantPanel({
       className="assistant"
       ref={containerRef}
       style={
-        offset.dx !== 0 || offset.dy !== 0
-          ? { transform: `translate(${offset.dx}px, ${offset.dy}px)` }
-          : undefined
+        {
+          "--assistant-launcher-dx": `${offset.dx}px`,
+          "--assistant-launcher-dy": `${offset.dy}px`,
+          "--assistant-panel-dx": `${panelOffset.dx}px`,
+          "--assistant-panel-dy": `${panelOffset.dy}px`,
+        } as CSSProperties
       }
       onKeyDown={handleKeyDown}
     >
@@ -1077,9 +1202,10 @@ export function AssistantPanel({
         <section
           id="assistant-panel"
           ref={panelRef}
-          className="assistant-panel"
+          className={`assistant-panel${panelDragging ? " is-panel-dragging" : ""}`}
           aria-label="小心 · 心脏学习助手"
           onPaste={handlePaste}
+          onPointerDown={noteActivity}
           style={
             panelWidth === null && panelHeight === null
               ? undefined
@@ -1119,7 +1245,14 @@ export function AssistantPanel({
             onPointerCancel={endHeightResize}
             onKeyDown={resizeHeightByKey}
           />
-          <header className="assistant-head">
+          <header
+            className="assistant-head"
+            title="按住标题栏可拖动会话框"
+            onPointerDown={startPanelDrag}
+            onPointerMove={movePanelDrag}
+            onPointerUp={endPanelDrag}
+            onPointerCancel={endPanelDrag}
+          >
             <img className="assistant-avatar" src={xiaoxinFace} alt="" width={40} height={40} />
             <div className="assistant-identity">
               <h2>小心</h2>

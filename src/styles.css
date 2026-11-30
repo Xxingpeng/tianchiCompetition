@@ -907,6 +907,7 @@ code {
   position: relative;
   max-width: 15rem;
   margin-right: 0.9rem;
+  translate: var(--assistant-launcher-dx, 0px) var(--assistant-launcher-dy, 0px);
   padding: 0.6rem 0.85rem;
   border: 1px solid rgb(230 198 153 / 42%);
   border-radius: 8px;
@@ -1000,7 +1001,7 @@ code {
   }
 }
 
-/* 小心本体：坐在右下角，整张图就是按钮。 */
+/* 小心本体：坐在右下角，整张图就是按钮；拖动只移动玩偶，不带走会话框。 */
 .assistant-launcher {
   display: block;
   padding: 0;
@@ -1010,6 +1011,7 @@ code {
   cursor: grab;
   /* 按住玩偶拖动时不要触发页面滚动。 */
   touch-action: none;
+  transform: translate(var(--assistant-launcher-dx, 0px), var(--assistant-launcher-dy, 0px));
   filter: drop-shadow(0 14px 22px rgb(0 0 0 / 50%));
   transition: translate 620ms cubic-bezier(0.33, 1.15, 0.64, 1);
 }
@@ -1181,6 +1183,7 @@ html[data-heart-pulse="off"] .assistant-launcher img {
   border-radius: 0.9rem;
   box-shadow: 0 18px 50px rgb(17 33 51 / 25%);
   overflow: hidden;
+  transform: translate(var(--assistant-panel-dx, 0px), var(--assistant-panel-dy, 0px));
 }
 
 .assistant-resizer {
@@ -1238,6 +1241,13 @@ html[data-heart-pulse="off"] .assistant-launcher img {
   padding: 0.55rem 0.6rem 0.55rem 0.85rem;
   border-bottom: 1px solid var(--line);
   background: rgb(255 255 255 / 4%);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.assistant-panel.is-panel-dragging .assistant-head {
+  cursor: grabbing;
 }
 
 .assistant-avatar {
