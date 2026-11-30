@@ -1177,60 +1177,69 @@ export function AssistantPanel({
               const visibleSources = turn.visibleSources ?? turn.sources.length;
               return (
                 <div key={turn.id} className="assistant-bubble bot">
-                  {turn.pending && !turn.text ? (
-                    <p className="assistant-thinking">
-                      {turn.sources.length > 0
-                        ? `已找到 ${turn.sources.length} 条资料，正在作答…`
-                        : turn.mode === "vision"
-                          ? "正在识别图片…"
-                          : "正在检索资料…"}
-                    </p>
-                  ) : (
-                    <p
-                      className={`assistant-text${turn.failed ? " failed" : ""}${
-                        turn.pending ? " streaming" : ""
-                      }`}
-                    >
-                      {turn.text}
-                    </p>
-                  )}
-                  {turn.mode === "tot" && <p className="assistant-badge">深入模式</p>}
-                  {turn.mode === "vision" && <p className="assistant-badge">教学图识别</p>}
-                  {turn.degraded && <p className="assistant-badge">资料摘录 · AI 暂不可用</p>}
-                  {turn.failed && turn.ask && (
-                    <button
-                      type="button"
-                      className="assistant-retry"
-                      disabled={busy}
-                      onClick={() => void submit(turn.ask ?? "", turn.askImage ?? null)}
-                    >
-                      重试这个问题
-                    </button>
-                  )}
-                  {turn.sources.length > 0
-                    ? !turn.pending &&
-                      visibleSources > 0 && (
-                        <ol className="assistant-sources">
-                          {turn.sources.slice(0, visibleSources).map((source) => (
-                            <li key={`${source.n}-${source.url}`}>
-                              <a href={source.url} target="_blank" rel="noreferrer">
-                                [{source.n}] {source.title}
-                              </a>
-                              <span className="assistant-source-meta">
-                                {source.sourceName}
-                                {source.license ? ` · ${source.license}` : ""}
-                              </span>
-                              {source.snippet && (
-                                <span className="assistant-snippet">{source.snippet}</span>
-                              )}
-                            </li>
-                          ))}
-                        </ol>
-                      )
-                    : turn.id !== "welcome" &&
-                      turn.mode !== "vision" &&
-                      !turn.pending &&
-                      !turn.failed && <p className="assistant-nosource">本次未使用外部资料</p>}
+                  <img
+                    className="assistant-turn-avatar"
+                    src={xiaoxinFace}
+                    alt=""
+                    width={28}
+                    height={28}
+                  />
+                  <div className="assistant-turn-body">
+                    {turn.pending && !turn.text ? (
+                      <p className="assistant-thinking">
+                        {turn.sources.length > 0
+                          ? `已找到 ${turn.sources.length} 条资料，正在作答…`
+                          : turn.mode === "vision"
+                            ? "正在识别图片…"
+                            : "正在检索资料…"}
+                      </p>
+                    ) : (
+                      <p
+                        className={`assistant-text${turn.failed ? " failed" : ""}${
+                          turn.pending ? " streaming" : ""
+                        }`}
+                      >
+                        {turn.text}
+                      </p>
+                    )}
+                    {turn.mode === "tot" && <p className="assistant-badge">深入模式</p>}
+                    {turn.mode === "vision" && <p className="assistant-badge">教学图识别</p>}
+                    {turn.degraded && <p className="assistant-badge">资料摘录 · AI 暂不可用</p>}
+                    {turn.failed && turn.ask && (
+                      <button
+                        type="button"
+                        className="assistant-retry"
+                        disabled={busy}
+                        onClick={() => void submit(turn.ask ?? "", turn.askImage ?? null)}
+                      >
+                        重试这个问题
+                      </button>
+                    )}
+                    {turn.sources.length > 0
+                      ? !turn.pending &&
+                        visibleSources > 0 && (
+                          <ol className="assistant-sources">
+                            {turn.sources.slice(0, visibleSources).map((source) => (
+                              <li key={`${source.n}-${source.url}`}>
+                                <a href={source.url} target="_blank" rel="noreferrer">
+                                  [{source.n}] {source.title}
+                                </a>
+                                <span className="assistant-source-meta">
+                                  {source.sourceName}
+                                  {source.license ? ` · ${source.license}` : ""}
+                                </span>
+                                {source.snippet && (
+                                  <span className="assistant-snippet">{source.snippet}</span>
+                                )}
+                              </li>
+                            ))}
+                          </ol>
+                        )
+                      : turn.id !== "welcome" &&
+                        turn.mode !== "vision" &&
+                        !turn.pending &&
+                        !turn.failed && <p className="assistant-nosource">本次未使用外部资料</p>}
+                  </div>
                 </div>
               );
             })}

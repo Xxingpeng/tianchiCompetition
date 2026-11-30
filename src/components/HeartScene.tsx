@@ -1215,6 +1215,25 @@ export default function HeartScene({
         );
       }
 
+      // 第一版循环舞台的线条肺：两颗蓝灰线框椭球夹在心脏两侧，标出肺循环换气的位置。
+      const lungGeometry = track(new THREE.IcosahedronGeometry(1, 1));
+      const lungMaterial = track(
+        new THREE.MeshBasicMaterial({
+          color: 0x6f9bd6,
+          wireframe: true,
+          transparent: true,
+          opacity: 0.14,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      for (const sign of [1, -1]) {
+        const lung = new THREE.Mesh(lungGeometry, lungMaterial);
+        lung.position.set(sign * 1.26, 0.38, 0.12);
+        lung.scale.set(0.48, 0.36, 0.78);
+        scene.add(lung);
+      }
+
       addLabel("主动脉", "vessel", aorta.clone().add(new THREE.Vector3(0.1, 0, 0.22)), "left", 0);
       addLabel("肺动脉", "vessel", pa.clone().add(new THREE.Vector3(0.26, 0, 0.14)), "right", 0);
       addLabel(

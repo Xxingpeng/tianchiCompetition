@@ -57,6 +57,15 @@ describe("createSseParser", () => {
 });
 
 describe("AssistantPanel", () => {
+  it("欢迎语带头像，打开面板就能认出是小心在说话", async () => {
+    const user = userEvent.setup();
+    render(<AssistantPanel focus={null} />);
+    await user.click(screen.getByRole("button", { name: "问问小心" }));
+    const log = screen.getByRole("group", { name: "对话记录" });
+    expect(log.querySelectorAll(".assistant-turn-avatar")).toHaveLength(1);
+    expect(log).toHaveTextContent("你好，我是小心");
+  });
+
   it("发送示例问题后流式拼接回答并常显来源", async () => {
     const frames = [
       'event: meta\ndata: {"mode":"cot","sources":[{"n":1,"title":"心肌厚度","url":"https://www.pmph.com","sourceName":"人民卫生出版社《系统解剖学》","license":"版权保留 · 仅作事实引用","snippet":"左心室心肌明显厚于右心室。"}]}\n\n',
