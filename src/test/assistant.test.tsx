@@ -289,14 +289,14 @@ describe("AssistantPanel", () => {
       mockRightLauncherRect(button);
       expect(button).not.toHaveClass("is-peeking");
       act(() => {
-        vi.advanceTimersByTime(45000);
+        vi.advanceTimersByTime(60000);
       });
-      const visible = Math.max(28, Math.round(150 * 0.36));
+      const visible = Math.max(28, Math.round(100 * 0.36));
       expect(button).toHaveClass("is-peeking");
-      expect(button.style.getPropertyValue("--assistant-peek-x")).toBe("");
-      expect(button.style.getPropertyValue("--assistant-peek")).toBe(
-        `${window.innerHeight - 300 - visible}px`,
+      expect(button.style.getPropertyValue("--assistant-peek-x")).toBe(
+        `${window.innerWidth - visible - 900}px`,
       );
+      expect(button.style.getPropertyValue("--assistant-peek")).toBe("0px");
 
       fireEvent.click(button);
       expect(button).not.toHaveClass("is-peeking");
@@ -311,7 +311,7 @@ describe("AssistantPanel", () => {
     }
   });
 
-  it("面板开着聊天时，长时间没点小心也会沉回底边只露头", () => {
+  it("面板开着聊天时，长时间没点小心也会缩到最近的边", () => {
     vi.useFakeTimers();
     try {
       render(<AssistantPanel focus={null} />);
@@ -321,7 +321,7 @@ describe("AssistantPanel", () => {
       mockRightLauncherRect(button);
 
       act(() => {
-        vi.advanceTimersByTime(45000);
+        vi.advanceTimersByTime(60000);
       });
       expect(button).toHaveClass("is-peeking");
 
@@ -344,13 +344,13 @@ describe("AssistantPanel", () => {
       mockRightLauncherRect(button);
       fireEvent.pointerEnter(button);
       act(() => {
-        vi.advanceTimersByTime(45000);
+        vi.advanceTimersByTime(60000);
       });
       expect(button).not.toHaveClass("is-peeking");
 
       fireEvent.pointerLeave(button);
       act(() => {
-        vi.advanceTimersByTime(45000);
+        vi.advanceTimersByTime(60000);
       });
       expect(button).toHaveClass("is-peeking");
     } finally {
@@ -366,14 +366,14 @@ describe("AssistantPanel", () => {
       const button = screen.getByRole("button", { name: "问问小心" });
       mockRightLauncherRect(button);
       act(() => {
-        vi.advanceTimersByTime(45000);
+        vi.advanceTimersByTime(60000);
       });
       expect(button).not.toHaveClass("is-peeking");
 
       hidden.mockReturnValue(false);
       act(() => {
         document.dispatchEvent(new Event("visibilitychange"));
-        vi.advanceTimersByTime(45000);
+        vi.advanceTimersByTime(60000);
       });
       expect(button).toHaveClass("is-peeking");
     } finally {

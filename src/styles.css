@@ -1016,9 +1016,9 @@ code {
   transition: translate 620ms cubic-bezier(0.33, 1.15, 0.64, 1);
 }
 
-/* 久置后向下沉到视口底边、只露头；点击或拖动时还原。 */
+/* 久置后朝最近的一边缩出去，只留一小截；点击或拖动时还原。 */
 .assistant-launcher.is-peeking {
-  translate: 0 var(--assistant-peek, 0px);
+  translate: var(--assistant-peek-x, 0px) var(--assistant-peek, 0px);
 }
 
 .assistant-launcher:active {

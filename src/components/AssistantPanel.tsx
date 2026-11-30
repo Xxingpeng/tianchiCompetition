@@ -90,7 +90,7 @@ function prefersReducedMotion(): boolean {
 
 const TIP_TEXT = "让我们一起保护我们的心脏，无聊可以点点我";
 const TIP_HIDE_MS = 7000;
-const IDLE_PEEK_MS = 45000;
+const IDLE_PEEK_MS = 60000;
 const PEEK_RETURN_MS = 520;
 
 const OFFSET_KEY = "anatomy-sketch-assistant-offset";
@@ -225,7 +225,7 @@ export function AssistantPanel({
   const [dragging, setDragging] = useState(false);
   const [nodding, setNodding] = useState(false);
   const [peeking, setPeeking] = useState(false);
-  const [peekShift, setPeekShift] = useState(0);
+  const [peekShift, setPeekShift] = useState({ x: 0, y: 0 });
   const [idleStamp, setIdleStamp] = useState(0);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -436,8 +436,8 @@ export function AssistantPanel({
     };
   }, []);
 
-  // 长时间没被搭理时，小心统一向下沉到视口底边、只露头等用户来点；
-  // 面板开着聊天也一样，隔一阵没点就把玩偶收回底边。
+  // 一分钟没被搭理时，小心朝最近的边缩出去只露一小截等用户来点；
+  // 面板开着聊天也一样，隔一阵没点就把玩偶收回最近的边。
   useEffect(() => {
     if (dragging || peeking) return;
     let timer: number | null = null;
@@ -452,7 +452,7 @@ export function AssistantPanel({
         const rect = el.getBoundingClientRect();
         const peek = peekFor(rect, { width: window.innerWidth, height: window.innerHeight });
         if (!peek) return;
-        setPeekShift(peek.y);
+        setPeekShift({ x: peek.x, y: peek.y });
         setPeeking(true);
       }, IDLE_PEEK_MS);
     };
@@ -1570,7 +1570,14 @@ export function AssistantPanel({
         className={`assistant-launcher${dragging ? " is-dragging" : ""}${nodding ? " is-nodding" : ""}${
           peeking ? " is-peeking" : ""
         }`}
-        style={peeking ? ({ "--assistant-peek": `${peekShift}px` } as CSSProperties) : undefined}
+        style={
+          peeking
+            ? ({
+                "--assistant-peek-x": `${peekShift.x}px`,
+                "--assistant-peek": `${peekShift.y}px`,
+              } as CSSProperties)
+            : undefined
+        }
         aria-expanded={open}
         aria-controls={open ? "assistant-panel" : undefined}
         onPointerDown={startDrag}

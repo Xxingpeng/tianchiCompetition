@@ -299,23 +299,24 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
             <h2 id="circ-heading">心脏怎样把血泵向全身</h2>
           </div>
 
+          <nav className="circ-tabs" role="tablist" aria-label="血液循环学习模式">
+            {TABS.map((item, tabIndex) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.id}
+                className={`circ-tab${tab === item.id ? " is-active" : ""}`}
+                onClick={() => handleTabSwitch(item.id)}
+              >
+                <span className="circ-tab-index">{String(tabIndex + 1).padStart(2, "0")}</span>
+                <span>{item.label}</span>
+                <small>{item.badge}</small>
+              </button>
+            ))}
+          </nav>
+
           <div className="circ-head-actions">
-            <nav className="circ-tabs" role="tablist" aria-label="血液循环学习模式">
-              {TABS.map((item, tabIndex) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === item.id}
-                  className={`circ-tab${tab === item.id ? " is-active" : ""}`}
-                  onClick={() => handleTabSwitch(item.id)}
-                >
-                  <span className="circ-tab-index">{String(tabIndex + 1).padStart(2, "0")}</span>
-                  <span>{item.label}</span>
-                  <small>{item.badge}</small>
-                </button>
-              ))}
-            </nav>
             {isSplitWith2D && (
               <button
                 type="button"
