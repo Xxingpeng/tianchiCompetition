@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ctBaseUrl, ctOverlayUrl, ctSlice, ctWindow, formatSliceLayer } from "../data/ct";
 import { VENTRICLE_THICKNESS_NOTE } from "../data/flow";
 import type { CtManifest, StructureRecord } from "../types";
+import { UiIcon } from "./UiIcon";
 
 interface Props {
   ct: CtManifest;
@@ -181,7 +182,7 @@ export function CtViewer({
                 disabled={index <= 0}
                 onClick={() => onIndex(index - 1)}
               >
-                ←
+                <UiIcon name="chevron-left" />
               </button>
               <input
                 id="ct-slice"
@@ -200,7 +201,7 @@ export function CtViewer({
                 disabled={index >= last}
                 onClick={() => onIndex(index + 1)}
               >
-                →
+                <UiIcon name="chevron-right" />
               </button>
             </div>
             <p className="ct-orientation">

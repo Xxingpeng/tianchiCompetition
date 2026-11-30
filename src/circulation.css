@@ -7,32 +7,32 @@
   gap: 0.6rem;
 }
 
-/* 底部双主控：🩸 看血液循环（主高亮按钮） + 🩻 看 CT（并列透视按钮） */
+/* 底部双主控：舞台同色深灰卡 + 1px 边框，不加渐变与辉光。 */
 .circulation-primary {
-  border-color: #ef4444;
-  background: linear-gradient(135deg, #be123c 0%, #8c2b36 100%);
-  color: #ffffff;
-  box-shadow: 0 8px 24px rgb(190 18 60 / 32%);
+  border-color: rgb(240 160 143 / 36%);
+  background: var(--stage-gray);
+  color: var(--ink);
+  box-shadow: none;
 }
 
 .circulation-primary:hover {
-  background: linear-gradient(135deg, #e11d48 0%, #9f1239 100%);
-  border-color: #fb7185;
+  border-color: rgb(240 160 143 / 58%);
+  background: var(--stage-gray-2);
 }
 
 .ct-secondary {
-  border-color: rgb(56 189 248 / 38%);
-  background: rgb(15 23 42 / 72%);
-  color: #e0f2fe;
+  border-color: var(--line);
+  background: var(--stage-gray);
+  color: var(--ink);
 }
 
 .ct-secondary:hover {
-  border-color: #38bdf8;
-  background: rgb(56 189 248 / 16%);
+  border-color: rgb(255 255 255 / 24%);
+  background: var(--stage-gray-2);
 }
 
 .ct-secondary .ct-cta-sub {
-  color: var(--ink-muted);
+  color: var(--ui-dim);
 }
 
 .detail-actions {
@@ -41,28 +41,42 @@
 }
 
 .circ-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
   width: 100%;
   padding: 0.55rem 1rem;
   border: 1px solid var(--line);
   border-radius: 16px;
-  background: rgb(255 255 255 / 4%);
-  color: var(--ink-muted);
+  background: var(--stage-gray);
+  color: var(--ink);
   font: inherit;
-  font-size: 0.82rem;
+  font-size: var(--ui-size);
+  font-weight: 500;
   cursor: pointer;
   transition:
-    color 160ms ease,
+    background 160ms ease,
     border-color 160ms ease;
 }
 
+.circ-link-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 0;
+  white-space: nowrap;
+}
+
 .circ-link span {
-  margin-left: 0.4rem;
-  font-size: 0.7rem;
-  opacity: 0.75;
+  margin-left: 0;
+  color: var(--ui-dim);
+  font-size: var(--ui-small);
 }
 
 .circ-link:hover {
-  border-color: rgb(120 175 255 / 55%);
+  border-color: rgb(255 255 255 / 24%);
+  background: var(--stage-gray-2);
   color: var(--ink);
 }
 
@@ -93,7 +107,7 @@
   gap: 0.48rem;
   padding: 0.55rem clamp(0.85rem, 2.5vw, 1.8rem);
   border-bottom: 1px solid var(--line);
-  background: rgb(6 10 17 / 94%);
+  background: var(--stage-gray);
 }
 
 .circ-head-top {
@@ -118,7 +132,7 @@
   padding: 0.22rem;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgb(255 255 255 / 4%);
+  background: var(--stage-gray-2);
 }
 
 .circ-tabs::-webkit-scrollbar {
@@ -137,7 +151,8 @@
   background: transparent;
   color: var(--ink-muted);
   font: inherit;
-  font-size: 0.76rem;
+  font-size: var(--ui-size);
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
   transition:
@@ -147,19 +162,20 @@
 }
 
 .circ-tab-index {
-  color: rgb(255 255 255 / 32%);
-  font-size: 0.66rem;
+  color: var(--ui-dim);
+  font-size: var(--ui-small);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.02em;
 }
 
 .circ-tab.is-active .circ-tab-index {
-  color: #ff8a93;
+  color: var(--ui-dim);
 }
 
 .circ-tab small {
-  font-size: 0.64rem;
-  opacity: 0.68;
+  color: var(--ui-dim);
+  font-size: var(--ui-small);
+  opacity: 1;
 }
 
 @media (max-width: 74rem) {
@@ -169,10 +185,10 @@
 }
 
 .circ-tab.is-active {
-  border-color: rgb(248 113 113 / 42%);
-  background: rgb(239 68 68 / 16%);
-  color: #fff7f7;
-  font-weight: 600;
+  border-color: rgb(255 255 255 / 22%);
+  background: rgb(255 255 255 / 8%);
+  color: var(--ink);
+  font-weight: 500;
   box-shadow: none;
 }
 
@@ -188,21 +204,24 @@
 /* 中窄屏按需展开 3D 心脏对照按钮，桌面宽屏已有左右分栏故隐藏 */
 .circ-3d-toggle {
   display: none;
-  padding: 0.28rem 0.62rem;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.32rem 0.7rem;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: transparent;
+  background: var(--stage-gray-2);
   color: var(--ink);
   font: inherit;
-  font-size: 0.72rem;
+  font-size: var(--ui-size);
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .circ-3d-toggle.is-on {
-  border-color: rgb(248 113 113 / 55%);
-  background: rgb(239 68 68 / 14%);
-  color: #ffffff;
+  border-color: rgb(255 255 255 / 24%);
+  background: var(--stage-gray-2);
+  color: var(--ink);
 }
 
 .circ-head h2 {
@@ -220,50 +239,49 @@
 
 .circ-cut-toggle {
   padding: 0.44rem 0.85rem;
-  border: 1px solid #ef4444;
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: #be123c;
-  color: #ffffff;
+  background: var(--stage-gray-2);
+  color: var(--ink);
   font: inherit;
-  font-size: 0.8rem;
-  font-weight: 700;
+  font-size: var(--ui-size);
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 6px 18px rgb(190 18 60 / 32%);
+  box-shadow: none;
 }
 
 .circ-cut-toggle:hover {
-  background: #e11d48;
+  border-color: rgb(255 255 255 / 24%);
+  background: var(--stage-gray-2);
 }
 
-/* 手术刀：暗金描边工具键，拿起后显示刀形光标。 */
+/* 手术刀：拿起后只换 1px 边框色，不加辉光。 */
 .circ-scalpel {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
   padding: 0.4rem 0.8rem;
-  border: 1px solid rgb(251 191 36 / 55%);
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgb(245 158 11 / 10%);
-  color: #fde68a;
+  background: var(--stage-gray-2);
+  color: var(--ink);
   font: inherit;
-  font-size: 0.8rem;
-  font-weight: 650;
+  font-size: var(--ui-size);
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .circ-scalpel:hover {
-  background: rgb(245 158 11 / 20%);
+  border-color: rgb(255 255 255 / 24%);
 }
 
 .circ-scalpel.is-on {
-  border-color: #fbbf24;
-  background: #b45309;
-  color: #fff7ed;
-  box-shadow:
-    0 0 0 1px rgb(251 191 36 / 30%),
-    0 6px 18px rgb(245 158 11 / 25%);
+  border-color: rgb(251 191 36 / 60%);
+  background: var(--stage-gray-2);
+  color: #fde68a;
+  box-shadow: none;
 }
 
 /* 刀形光标：斜握的不锈钢手术刀，热点在刀尖。 */
@@ -279,29 +297,29 @@
   align-items: center;
   gap: 0.45rem;
   padding: 0.42rem 0.85rem 0.42rem 0.95rem;
-  border: 1px solid rgb(248 113 113 / 48%);
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgb(239 68 68 / 16%);
-  color: #fee2e2;
+  background: var(--stage-gray-2);
+  color: var(--ink);
   font: inherit;
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-size: var(--ui-size);
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
 }
 
 .circ-close:hover {
-  border-color: #f87171;
-  background: rgb(239 68 68 / 28%);
-  color: #ffffff;
+  border-color: rgb(255 255 255 / 24%);
+  background: var(--stage-gray-2);
+  color: var(--ink);
 }
 
 .circ-esc {
   padding: 0.05rem 0.35rem;
   border: 1px solid var(--line);
   border-radius: 0.3rem;
-  color: var(--ink-muted);
-  font-size: 0.65rem;
+  color: var(--ui-dim);
+  font-size: var(--ui-small);
 }
 
 .circ-main {
@@ -449,7 +467,7 @@
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: 16px;
-  background: rgb(5 9 16 / 90%);
+  background: var(--stage-gray);
   box-shadow: 0 10px 28px rgb(0 0 0 / 32%);
 }
 
@@ -459,20 +477,21 @@
   gap: 0.45rem;
   margin: 0 0 0.15rem;
   padding-bottom: 0.35rem;
-  border-bottom: 1px solid rgb(255 255 255 / 10%);
+  border-bottom: 1px solid var(--line);
 }
 
 .hc-toolbar-title span {
-  color: rgb(255 255 255 / 34%);
-  font-size: 0.62rem;
-  letter-spacing: 0.14em;
+  color: var(--ui-dim);
+  font-size: var(--ui-small);
+  font-weight: 500;
+  letter-spacing: 0.04em;
 }
 
 .hc-toolbar-title strong {
-  color: #ffe4e6;
-  font-size: 0.82rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  color: var(--ink);
+  font-size: var(--ui-size);
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 .hc-toolbar-row {
@@ -483,9 +502,10 @@
 }
 
 .hc-toolbar-label {
-  color: var(--ink-muted);
-  font-size: 0.68rem;
-  letter-spacing: 0.08em;
+  color: var(--ui-dim);
+  font-size: var(--ui-small);
+  font-weight: 500;
+  letter-spacing: 0.02em;
 }
 
 .hc-focus {
@@ -501,31 +521,33 @@
   border: 0;
   border-radius: 999px;
   background: transparent;
-  color: var(--ink-muted);
+  color: var(--ui-dim);
   font: inherit;
-  font-size: 0.7rem;
+  font-size: var(--ui-small);
+  font-weight: 500;
   cursor: pointer;
 }
 
 .hc-focus button[aria-pressed="true"] {
-  background: rgb(239 68 68 / 88%);
-  color: #ffffff;
+  background: rgb(255 255 255 / 12%);
+  color: var(--ink);
 }
 
 .hc-cut-btn {
   margin-left: auto;
   padding: 0.26rem 0.6rem;
-  border: 1px solid rgb(248 113 113 / 45%);
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgb(239 68 68 / 12%);
-  color: #ffe4e6;
+  background: var(--stage-gray-2);
+  color: var(--ink);
   font: inherit;
-  font-size: 0.7rem;
+  font-size: var(--ui-small);
+  font-weight: 500;
   cursor: pointer;
 }
 
 .hc-cut-btn:hover {
-  border-color: rgb(248 113 113 / 75%);
+  border-color: rgb(255 255 255 / 24%);
 }
 
 .hc-knife {
@@ -542,17 +564,18 @@
 
 .hc-knife-value {
   min-width: 2.4rem;
-  color: var(--ink);
-  font-size: 0.7rem;
+  color: var(--ui-dim);
+  font-size: var(--ui-small);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
 .hc-toolbar-hint {
   margin: 0;
-  color: var(--ink-muted);
-  font-size: 0.64rem;
-  opacity: 0.72;
+  color: var(--ui-dim);
+  font-size: var(--ui-small);
+  font-weight: 500;
+  opacity: 1;
 }
 
 .circ-legend {
@@ -565,11 +588,12 @@
   align-items: center;
   gap: 0.75rem;
   padding: 0.32rem 0.6rem;
-  border: 1px solid rgb(255 255 255 / 14%);
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgb(5 8 14 / 82%);
-  color: var(--ink-muted);
-  font-size: 0.68rem;
+  background: var(--stage-gray);
+  color: var(--ui-dim);
+  font-size: var(--ui-small);
+  font-weight: 500;
   white-space: nowrap;
   pointer-events: none;
 }
@@ -584,7 +608,6 @@
   width: 0.52rem;
   height: 0.52rem;
   border-radius: 50%;
-  box-shadow: 0 0 8px rgb(255 255 255 / 22%);
 }
 
 .circ-copy {
@@ -595,9 +618,8 @@
   width: min(25rem, 34vw);
   padding: 0.72rem 0.9rem;
   border: 1px solid var(--line);
-  border-top: 2px solid #ef4444;
   border-radius: 16px;
-  background: rgb(6 10 17 / 92%);
+  background: var(--stage-gray);
   box-shadow: 0 10px 30px rgb(0 0 0 / 32%);
 }
 
@@ -629,34 +651,38 @@
   border: 1px solid rgb(255 255 255 / 16%);
   border-radius: 999px;
   background: transparent;
-  color: var(--ink-muted);
+  color: var(--ui-dim);
   font: inherit;
-  font-size: 0.66rem;
+  font-size: var(--ui-small);
+  font-weight: 500;
   cursor: pointer;
 }
 
 .circ-copy-toggle:hover {
-  border-color: var(--accent);
+  border-color: rgb(255 255 255 / 24%);
   color: var(--ink);
 }
 
 .circ-step {
   margin: 0;
-  color: var(--accent);
-  font-size: 0.66rem;
-  letter-spacing: 0.1em;
+  color: var(--ui-dim);
+  font-size: var(--ui-small);
+  font-weight: 500;
+  letter-spacing: 0.04em;
 }
 
 .circ-copy h3 {
   margin: 0.12rem 0 0;
-  font-size: 0.95rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
   line-height: 1.35;
 }
 
 .circ-copy > p {
   margin: 0.35rem 0 0;
-  color: var(--ink-muted);
-  font-size: 0.76rem;
+  color: rgb(255 255 255 / 72%);
+  font-size: var(--ui-size);
+  font-weight: 500;
   line-height: 1.55;
 }
 
@@ -665,8 +691,9 @@
   flex-wrap: wrap;
   gap: 0.3rem 0.55rem;
   margin: 0;
-  color: var(--ink-muted);
-  font-size: 0.68rem;
+  color: var(--ui-dim);
+  font-size: var(--ui-small);
+  font-weight: 500;
 }
 
 .hc-valves span {
@@ -680,17 +707,14 @@
   height: 0.42rem;
   border-radius: 50%;
   background: #ff8a93;
-  box-shadow: 0 0 8px rgb(255 110 120 / 75%);
 }
 
 .hc-valves .is-open i {
   background: #69d59a;
-  box-shadow: 0 0 8px rgb(105 213 154 / 75%);
 }
 
 .hc-valves .is-opening i {
   background: #ffd166;
-  box-shadow: 0 0 8px rgb(255 209 102 / 70%);
 }
 
 .ch-cycle {
@@ -707,8 +731,8 @@
 }
 
 .ch-cycle span.is-on {
-  background: linear-gradient(90deg, #6fa8ff, #ff6b78);
-  box-shadow: 0 0 8px rgb(255 120 130 / 45%);
+  background: #ff8a93;
+  box-shadow: none;
 }
 
 .hc-path {
@@ -879,10 +903,11 @@
 .circ-note {
   max-width: 32rem;
   margin: 0 0 0 auto;
-  color: var(--ink-muted);
-  font-size: 0.68rem;
+  color: var(--ui-dim);
+  font-size: var(--ui-small);
+  font-weight: 500;
   line-height: 1.45;
-  opacity: 0.75;
+  opacity: 1;
 }
 
 @media (max-width: 60rem) {
@@ -901,7 +926,7 @@
     border: 0;
     border-bottom: 1px solid var(--line);
     border-radius: 0;
-    background: rgb(7 12 22 / 92%);
+    background: var(--stage-gray);
     box-shadow: none;
   }
 
@@ -926,7 +951,7 @@
     bottom: 0.6rem;
     right: 0.7rem;
     padding: 0.22rem 0.55rem;
-    font-size: 0.62rem;
+    font-size: var(--ui-small);
   }
 
   .circ-copy {
@@ -942,12 +967,12 @@
   }
 
   .circ-copy h3 {
-    font-size: 0.88rem;
+    font-size: 0.9375rem;
   }
 
   .circ-copy > p {
-    font-size: 0.72rem;
-    line-height: 1.48;
+    font-size: var(--ui-size);
+    line-height: 1.5;
   }
 
   .ch-cycle {
@@ -1071,7 +1096,7 @@
   }
 
   .circ-legend {
-    font-size: 0.58rem;
+    font-size: var(--ui-small);
   }
 
   .hc-toolbar-row {
@@ -1080,21 +1105,21 @@
 
   .hc-focus button {
     padding: 0.2rem 0.45rem;
-    font-size: 0.66rem;
+    font-size: var(--ui-small);
   }
 
   .hc-cut-btn {
     padding: 0.22rem 0.5rem;
-    font-size: 0.66rem;
+    font-size: var(--ui-small);
   }
 
   .hc-toolbar-label {
-    font-size: 0.62rem;
+    font-size: var(--ui-small);
   }
 
   .hc-knife-value {
     min-width: 2rem;
-    font-size: 0.64rem;
+    font-size: var(--ui-small);
   }
 }
 
@@ -1313,19 +1338,19 @@
 .diagram-game-panel,
 .regurg-modal {
   padding: 0.85rem 1rem;
-  border: 1px solid rgb(255 255 255 / 14%);
+  border: 1px solid var(--line);
   border-radius: 16px;
-  background: rgb(7 12 21 / 94%);
+  background: var(--stage-gray);
   display: grid;
   gap: 0.55rem;
 }
 
 .diagram-card-eyebrow {
   margin: 0;
-  color: #ff8a93;
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  color: var(--ui-dim);
+  font-size: var(--ui-small);
+  font-weight: 500;
+  letter-spacing: 0.04em;
 }
 
 /* 氧气探险控制台：角色闭环 + 胶囊速度条 + 圆角解说卡 */
@@ -1354,7 +1379,8 @@
 
 .oxygen-head h3 {
   margin: 0.12rem 0 0;
-  font-size: 0.95rem;
+  font-size: 0.9375rem;
+  font-weight: 500;
 }
 
 .oxygen-head-actions {
@@ -1367,11 +1393,12 @@
   margin: 0;
   min-height: 2.6em;
   padding: 0.55rem 0.8rem;
-  border: 1px solid rgb(255 255 255 / 10%);
+  border: 1px solid var(--line);
   border-radius: 14px;
-  background: rgb(255 255 255 / 4%);
-  color: #fde2d6;
-  font-size: 0.82rem;
+  background: var(--stage-gray-2);
+  color: var(--ink);
+  font-size: var(--ui-size);
+  font-weight: 500;
   line-height: 1.55;
 }
 
@@ -1389,9 +1416,10 @@
   padding: 0.3rem 0.85rem;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgb(255 255 255 / 3%);
-  font-size: 0.76rem;
-  color: var(--ink-muted);
+  background: var(--stage-gray-2);
+  font-size: var(--ui-small);
+  font-weight: 500;
+  color: var(--ui-dim);
 }
 
 .oxygen-speed input {
@@ -1402,16 +1430,18 @@
 .oxygen-speed output {
   min-width: 2.1em;
   text-align: right;
-  color: #ffe4e6;
+  color: var(--ink);
+  font-size: var(--ui-small);
   font-variant-numeric: tabular-nums;
 }
 
 .oxygen-tip {
   flex: 1 1 16rem;
   margin: 0;
-  font-size: 0.72rem;
+  font-size: var(--ui-small);
+  font-weight: 500;
   line-height: 1.5;
-  color: var(--ink-muted);
+  color: var(--ui-dim);
 }
 
 .diagram-game-actions,
@@ -1424,25 +1454,29 @@
 .diagram-btn,
 .diagram-blind-btn,
 .regurg-options button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
   padding: 0.36rem 0.68rem;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: transparent;
+  background: var(--stage-gray-2);
   color: var(--ink);
   font: inherit;
-  font-size: 0.76rem;
+  font-size: var(--ui-size);
+  font-weight: 500;
   cursor: pointer;
 }
 
 .diagram-btn.is-accent {
-  border-color: rgb(248 113 113 / 60%);
-  background: rgb(239 68 68 / 14%);
-  color: #ffe4e6;
+  border-color: rgb(240 160 143 / 40%);
+  background: var(--stage-gray-2);
+  color: var(--ink);
 }
 
 .diagram-btn.is-armed {
-  border-color: #fbbf24;
-  background: rgb(245 158 11 / 20%);
+  border-color: rgb(251 191 36 / 60%);
+  background: var(--stage-gray-2);
   color: #fef3c7;
 }
 
@@ -1453,19 +1487,23 @@
 }
 
 .hc-exp-btn {
-  padding: 0.28rem 0.6rem;
-  border: 1px solid rgb(251 113 133 / 42%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.3rem 0.68rem;
+  border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgb(244 63 94 / 12%);
-  color: #ffe4e6;
+  background: var(--stage-gray-2);
+  color: var(--ink);
   font: inherit;
-  font-size: 0.7rem;
+  font-size: var(--ui-small);
+  font-weight: 500;
   cursor: pointer;
 }
 
 .hc-exp-btn.is-active {
-  border-color: #fbbf24;
-  background: rgb(245 158 11 / 22%);
+  border-color: rgb(251 191 36 / 60%);
+  background: var(--stage-gray-2);
   color: #fef3c7;
 }
 
@@ -1629,4 +1667,76 @@
   .circ-steps-rbc li {
     flex: none;
   }
+}
+
+/* 播放控制与时间轴：沿用舞台同色深灰卡 + 1px 边框 */
+.circ-foot {
+  background: var(--stage-gray);
+}
+
+.circ-play {
+  border: 1px solid rgb(240 160 143 / 40%);
+  background: var(--stage-gray-2);
+  color: var(--ink);
+  font-size: var(--ui-size);
+  font-weight: 500;
+}
+
+.circ-play:hover {
+  border-color: rgb(240 160 143 / 58%);
+  background: var(--stage-gray-2);
+}
+
+.circ-replay {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  border: 1px solid var(--line);
+  background: var(--stage-gray-2);
+  color: var(--ui-dim);
+  font-family: var(--font-ui);
+  font-size: var(--ui-size);
+  font-weight: 500;
+}
+
+.circ-replay:hover {
+  border-color: rgb(255 255 255 / 24%);
+  color: var(--ink);
+}
+
+.circ-timeline-head p {
+  color: var(--ui-dim);
+  font-size: var(--ui-small);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+
+.circ-timeline-head small {
+  color: var(--ui-dim);
+  font-size: var(--ui-small);
+}
+
+.circ-steps button {
+  font-family: var(--font-ui);
+  font-size: var(--ui-size);
+  font-weight: 500;
+}
+
+.circ-steps button span {
+  font-size: var(--ui-small);
+}
+
+/* 3D 场景浮动标签：舞台同色深灰 + 1px 边框，去掉点状辉光 */
+.hc-label {
+  background: var(--stage-gray);
+  border-color: var(--line);
+  color: var(--ink);
+}
+
+.hc-label::before {
+  box-shadow: none;
+}
+
+.hc-path strong {
+  font-weight: 500;
 }

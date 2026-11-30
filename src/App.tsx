@@ -7,6 +7,7 @@ import { InfoCard } from "./components/InfoCard";
 import { QuizModal } from "./components/QuizModal";
 import { SceneErrorBoundary } from "./components/SceneErrorBoundary";
 import { TriView } from "./components/TriView";
+import { UiIcon } from "./components/UiIcon";
 import { CatalogError, loadCatalog, selectableStructures } from "./data/catalog";
 import type { CirculationTab, QuizSource } from "./data/circulationLoop";
 import { buildCtContext } from "./data/ct";
@@ -496,8 +497,11 @@ function Browser({ catalog }: { catalog: Catalog }) {
             aria-haspopup="dialog"
             onClick={() => openCirculation("heartbeat")}
           >
-            <span>🩸 看血液循环</span>
-            <span className="ct-cta-sub">心动周期 · 双循环路径</span>
+            <UiIcon name="drop" />
+            <span className="ct-cta-label">
+              看血液循环
+              <span className="ct-cta-sub">心动周期 · 双循环路径</span>
+            </span>
           </button>
           <button
             type="button"
@@ -507,9 +511,12 @@ function Browser({ catalog }: { catalog: Catalog }) {
             onClick={openCt}
             disabled={!ct}
           >
-            <span>🩻 看 CT</span>
-            <span className="ct-cta-sub">
-              {ct ? `${ct.slice_count} 层 · 纵隔窗 / 肺窗` : "CT 资产未载入"}
+            <UiIcon name="scan" />
+            <span className="ct-cta-label">
+              看 CT
+              <span className="ct-cta-sub">
+                {ct ? `${ct.slice_count} 层 · 纵隔窗 / 肺窗` : "CT 资产未载入"}
+              </span>
             </span>
           </button>
         </div>
@@ -530,7 +537,7 @@ function Browser({ catalog }: { catalog: Catalog }) {
               aria-label="关闭结构说明"
               onClick={closeDetail}
             >
-              <span aria-hidden="true">←</span> 返回总览 <span className="detail-esc">Esc</span>
+              <UiIcon name="arrow-left" /> 返回总览 <span className="detail-esc">Esc</span>
             </button>
           </div>
 
@@ -547,8 +554,11 @@ function Browser({ catalog }: { catalog: Catalog }) {
               aria-haspopup="dialog"
               onClick={() => openCirculation("heartbeat")}
             >
-              <span>🩸 看血液循环</span>
-              <span className="ct-cta-sub">双循环路线 · 搏动演示</span>
+              <UiIcon name="drop" />
+              <span className="ct-cta-label">
+                看血液循环
+                <span className="ct-cta-sub">双循环路线 · 搏动演示</span>
+              </span>
             </button>
             <button
               type="button"
@@ -558,7 +568,10 @@ function Browser({ catalog }: { catalog: Catalog }) {
               onClick={openCt}
               disabled={!ct}
             >
-              🩻 看 CT <span>从 {selected.name} 最密层开始</span>
+              <UiIcon name="scan" />
+              <span className="circ-link-label">
+                看 CT <span>从 {selected.name} 最密层开始</span>
+              </span>
             </button>
           </div>
 

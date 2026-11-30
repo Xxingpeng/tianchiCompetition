@@ -25,6 +25,7 @@ import { hasWebGL } from "../data/webgl";
 import { useModalA11y } from "../hooks/useModalA11y";
 import { CirculationDiagram2D } from "./CirculationDiagram2D";
 import { SceneErrorBoundary } from "./SceneErrorBoundary";
+import { UiIcon } from "./UiIcon";
 
 const HeartScene = lazy(() => import("./HeartScene"));
 
@@ -264,7 +265,13 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                 aria-pressed={narrow3DOpen}
                 onClick={() => setNarrow3DOpen((on) => !on)}
               >
-                {narrow3DOpen ? "收起 3D" : "🧊 3D 对照"}
+                {narrow3DOpen ? (
+                  "收起 3D"
+                ) : (
+                  <>
+                    <UiIcon name="cube" /> 3D 对照
+                  </>
+                )}
               </button>
             )}
             {supported && (
@@ -454,7 +461,8 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                 aria-pressed={regurgitation}
                 onClick={handleToggleRegurgitation}
               >
-                {regurgitation ? "✓ 正在模拟二尖瓣关闭不全" : "🧪 模拟二尖瓣关闭不全"}
+                <UiIcon name={regurgitation ? "check" : "flask"} />{" "}
+                {regurgitation ? "正在模拟二尖瓣关闭不全" : "模拟二尖瓣关闭不全"}
               </button>
             )}
           </div>
@@ -691,10 +699,10 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
             {tab === "rbc" && (
               <>
                 <button type="button" className="circ-replay" onClick={() => stepStation(-1)}>
-                  ⏮ 上一站
+                  <UiIcon name="chevron-left" /> 上一站
                 </button>
                 <button type="button" className="circ-replay" onClick={() => stepStation(1)}>
-                  ⏭ 下一站
+                  下一站 <UiIcon name="chevron-right" />
                 </button>
               </>
             )}

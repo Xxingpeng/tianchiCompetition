@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ChamberPhaseId } from "../data/chambers";
 import { RBC_STATIONS, type BloodState, type CirculationTab } from "../data/circulationLoop";
 import { DEOXY_BLOOD, OXY_BLOOD, type SceneFocus } from "../data/heartScene";
+import { UiIcon } from "./UiIcon";
 
 interface Props {
   tab: CirculationTab;
@@ -617,10 +618,10 @@ export function CirculationDiagram2D({
                 aria-pressed={o2Playing}
                 onClick={toggleOxygen}
               >
-                {o2Playing ? "⏸ 暂停探险" : "▶ 继续探险"}
+                <UiIcon name={o2Playing ? "pause" : "play"} /> {o2Playing ? "暂停探险" : "继续探险"}
               </button>
               <button type="button" className="diagram-btn" onClick={restartOxygen}>
-                ↺ 重新出发
+                <UiIcon name="restart" /> 重新出发
               </button>
             </div>
           </div>

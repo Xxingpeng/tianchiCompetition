@@ -14,6 +14,7 @@ import { askAssistant, type AssistantSource } from "../data/assistant";
 import type { CtContext } from "../data/ct";
 import { peekFor } from "../data/peek";
 import type { StructureRecord } from "../types";
+import { UiIcon } from "./UiIcon";
 
 interface Turn {
   id: string;
@@ -876,7 +877,7 @@ export function AssistantPanel({
                   onOpenQuiz();
                 }}
               >
-                🎯 小心科学闯关
+                <UiIcon name="target" /> 小心科学闯关
               </button>
             </div>
           )}
@@ -1032,7 +1033,7 @@ export function AssistantPanel({
                   onOpenQuiz();
                 }}
               >
-                🎯 快问快答
+                <UiIcon name="target" /> 快问快答
               </button>
             </div>
           )}

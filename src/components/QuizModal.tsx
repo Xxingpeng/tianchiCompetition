@@ -7,6 +7,7 @@ import {
   type QuizSource,
 } from "../data/circulationLoop";
 import { useModalA11y } from "../hooks/useModalA11y";
+import { UiIcon } from "./UiIcon";
 
 const QUIZ_LAST_KEY = "anatomy-sketch-quiz-last";
 const QUIZ_COUNT = 3;
@@ -88,7 +89,7 @@ export function QuizModal({
             aria-label="关闭科学闯关"
             onClick={onClose}
           >
-            ×
+            <UiIcon name="close" />
           </button>
         </header>
 
@@ -104,7 +105,7 @@ export function QuizModal({
                 className={`quiz-tab${done ? " is-done" : ""}`}
                 onClick={() => setIndex(i)}
               >
-                第 {i + 1} 题{done ? " ✓" : ""}
+                第 {i + 1} 题{done && <UiIcon name="check" />}
               </button>
             );
           })}
@@ -149,7 +150,7 @@ export function QuizModal({
                 className="quiz-source-btn"
                 onClick={() => onOpenSource(question.source!)}
               >
-                {question.source.label} →
+                {question.source.label} <UiIcon name="chevron-right" />
               </button>
             )}
             {onAskAssistant && (
@@ -158,7 +159,7 @@ export function QuizModal({
                 className="quiz-ask-btn"
                 onClick={() => onAskAssistant(question.askText ?? question.prompt)}
               >
-                问小心：这题为什么？→
+                问小心：这题为什么？ <UiIcon name="chevron-right" />
               </button>
             )}
           </div>
@@ -173,7 +174,7 @@ export function QuizModal({
               onLaunchCirculation(verifyTab);
             }}
           >
-            去血液循环演示亲眼验证 →
+            去血液循环演示亲眼验证 <UiIcon name="chevron-right" />
           </button>
           <div className="quiz-nav">
             <button type="button" disabled={index === 0} onClick={() => setIndex((i) => i - 1)}>
