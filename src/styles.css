@@ -1016,9 +1016,10 @@ code {
   transition: translate 620ms cubic-bezier(0.33, 1.15, 0.64, 1);
 }
 
-/* 久置后朝最近的一边缩出去，只留一小截；点击或拖动时还原。 */
+/* 久置后朝最近的一边缩出去；左右边裁掉身体，只留头顶从侧边探出；点击或拖动时还原。 */
 .assistant-launcher.is-peeking {
   translate: var(--assistant-peek-x, 0px) var(--assistant-peek, 0px);
+  clip-path: var(--assistant-peek-clip, none);
 }
 
 .assistant-launcher:active {

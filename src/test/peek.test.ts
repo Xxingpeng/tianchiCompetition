@@ -18,24 +18,27 @@ describe("peekFor", () => {
     });
   });
 
-  it("离左边最近时向左缩出", () => {
+  it("离左边最近时向左缩出，裁掉身体只留头顶一条", () => {
     expect(peekFor({ top: 325, left: 20, width: 100, height: 150 }, viewport)).toEqual({
-      x: -84,
+      x: -50,
       y: 0,
+      clip: "inset(0 0 64% 0)",
     });
   });
 
-  it("离右边最近时向右缩出", () => {
+  it("离右边最近时向右缩出，裁掉身体只留头顶一条", () => {
     expect(peekFor({ top: 325, left: 880, width: 100, height: 150 }, viewport)).toEqual({
-      x: 84,
+      x: 50,
       y: 0,
+      clip: "inset(0 0 64% 0)",
     });
   });
 
-  it("小玩偶的露出量同样保底 28px", () => {
+  it("小玩偶侧边缩回也按 70% 宽度露头", () => {
     expect(peekFor({ top: 380, left: 950, width: 40, height: 40 }, viewport)).toEqual({
       x: 22,
       y: 0,
+      clip: "inset(0 0 64% 0)",
     });
   });
 

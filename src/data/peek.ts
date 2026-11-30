@@ -1,6 +1,8 @@
 export interface PeekTarget {
   x: number;
   y: number;
+  /** 侧边缩回时用 inset() 裁掉身体，只留头顶一条从屏幕侧边探出 */
+  clip?: string;
 }
 
 export interface PeekRect {
@@ -12,10 +14,13 @@ export interface PeekRect {
 
 const MIN_VISIBLE = 28;
 const PEEK_RATIO = 0.36;
+const SIDE_VISIBLE_RATIO = 0.7;
+const SIDE_CLIP = `inset(0 0 ${Math.round((1 - PEEK_RATIO) * 100)}% 0)`;
 
 /**
- * 待机时就近缩回：到哪条边最近就往哪条边缩出去，
- * 只留 36%（至少 28px）在屏内，点击时再还原。
+ * 待机时就近缩回：到哪条边最近就往哪条边缩出去。
+ * 上下边留 36%（至少 28px）高度；左右边裁掉身体，
+ * 只留头顶那一条按原高度从侧边探出，露出宽度约 70%。
  */
 export function peekFor(
   rect: PeekRect,
@@ -32,10 +37,11 @@ export function peekFor(
   const side = sides.reduce((best, key) => (gaps[key] < gaps[best] ? key : best));
 
   if (side === "left" || side === "right") {
-    const visible = Math.max(MIN_VISIBLE, Math.round(rect.width * PEEK_RATIO));
+    const visible = Math.round(rect.width * SIDE_VISIBLE_RATIO);
     const x =
       side === "left" ? visible - rect.left - rect.width : viewport.width - visible - rect.left;
-    return side === "left" ? (x < 0 ? { x, y: 0 } : null) : x > 0 ? { x, y: 0 } : null;
+    if (side === "left" ? x >= 0 : x <= 0) return null;
+    return { x, y: 0, clip: SIDE_CLIP };
   }
 
   const visible = Math.max(MIN_VISIBLE, Math.round(rect.height * PEEK_RATIO));

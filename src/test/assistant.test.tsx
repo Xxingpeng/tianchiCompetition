@@ -289,14 +289,15 @@ describe("AssistantPanel", () => {
       mockRightLauncherRect(button);
       expect(button).not.toHaveClass("is-peeking");
       act(() => {
-        vi.advanceTimersByTime(60000);
+        vi.advanceTimersByTime(40000);
       });
-      const visible = Math.max(28, Math.round(100 * 0.36));
+      const visible = Math.round(100 * 0.7);
       expect(button).toHaveClass("is-peeking");
       expect(button.style.getPropertyValue("--assistant-peek-x")).toBe(
         `${window.innerWidth - visible - 900}px`,
       );
       expect(button.style.getPropertyValue("--assistant-peek")).toBe("0px");
+      expect(button.style.getPropertyValue("--assistant-peek-clip")).toBe("inset(0 0 64% 0)");
 
       fireEvent.click(button);
       expect(button).not.toHaveClass("is-peeking");
@@ -321,7 +322,7 @@ describe("AssistantPanel", () => {
       mockRightLauncherRect(button);
 
       act(() => {
-        vi.advanceTimersByTime(60000);
+        vi.advanceTimersByTime(40000);
       });
       expect(button).toHaveClass("is-peeking");
 
@@ -345,7 +346,7 @@ describe("AssistantPanel", () => {
       fireEvent.pointerEnter(button);
       button.focus();
       act(() => {
-        vi.advanceTimersByTime(60000);
+        vi.advanceTimersByTime(40000);
       });
       expect(button).toHaveClass("is-peeking");
     } finally {
@@ -364,7 +365,7 @@ describe("AssistantPanel", () => {
       fireEvent.pointerUp(button, { pointerId: 1, clientX: 160, clientY: 100 });
       button.focus();
       act(() => {
-        vi.advanceTimersByTime(60000);
+        vi.advanceTimersByTime(40000);
       });
       expect(button).toHaveClass("is-peeking");
     } finally {
@@ -380,14 +381,14 @@ describe("AssistantPanel", () => {
       const button = screen.getByRole("button", { name: "问问小心" });
       mockRightLauncherRect(button);
       act(() => {
-        vi.advanceTimersByTime(60000);
+        vi.advanceTimersByTime(40000);
       });
       expect(button).not.toHaveClass("is-peeking");
 
       hidden.mockReturnValue(false);
       act(() => {
         document.dispatchEvent(new Event("visibilitychange"));
-        vi.advanceTimersByTime(60000);
+        vi.advanceTimersByTime(40000);
       });
       expect(button).toHaveClass("is-peeking");
     } finally {

@@ -90,7 +90,7 @@ function prefersReducedMotion(): boolean {
 
 const TIP_TEXT = "让我们一起保护我们的心脏，无聊可以点点我";
 const TIP_HIDE_MS = 7000;
-const IDLE_PEEK_MS = 60000;
+const IDLE_PEEK_MS = 40000;
 const PEEK_RETURN_MS = 520;
 
 const OFFSET_KEY = "anatomy-sketch-assistant-offset";
@@ -225,7 +225,10 @@ export function AssistantPanel({
   const [dragging, setDragging] = useState(false);
   const [nodding, setNodding] = useState(false);
   const [peeking, setPeeking] = useState(false);
-  const [peekShift, setPeekShift] = useState({ x: 0, y: 0 });
+  const [peekShift, setPeekShift] = useState<{ x: number; y: number; clip?: string }>({
+    x: 0,
+    y: 0,
+  });
   const [idleStamp, setIdleStamp] = useState(0);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -435,7 +438,8 @@ export function AssistantPanel({
     };
   }, []);
 
-  // 一分钟没被搭理时，小心朝最近的边缩出去只露一小截等用户来点；
+  // 40 秒没被搭理时，小心朝最近的边缩出去等用户来点；
+  // 上下边只留头顶那一条，左右边裁掉身体、头按原高度从侧边探出；
   // 悬停与键盘焦点都不阻止缩回（拖拽后按钮会带焦点），面板开着聊天也一样。
   useEffect(() => {
     if (dragging || peeking) return;
@@ -451,7 +455,7 @@ export function AssistantPanel({
         const rect = el.getBoundingClientRect();
         const peek = peekFor(rect, { width: window.innerWidth, height: window.innerHeight });
         if (!peek) return;
-        setPeekShift({ x: peek.x, y: peek.y });
+        setPeekShift({ x: peek.x, y: peek.y, clip: peek.clip });
         setPeeking(true);
       }, IDLE_PEEK_MS);
     };
@@ -1574,6 +1578,7 @@ export function AssistantPanel({
             ? ({
                 "--assistant-peek-x": `${peekShift.x}px`,
                 "--assistant-peek": `${peekShift.y}px`,
+                "--assistant-peek-clip": peekShift.clip ?? "none",
               } as CSSProperties)
             : undefined
         }
