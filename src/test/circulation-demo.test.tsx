@@ -68,6 +68,12 @@ describe("CirculationDemo", () => {
 
     await user.click(screen.getByRole("button", { name: /下一步/ }));
     expect(screen.getByText(/心动周期 1 \/ 5/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "关闭心动周期解说" }));
+    expect(screen.queryByText(/心动周期 1 \/ 5/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /充盈/ }));
+    expect(screen.getByText(/心动周期 1 \/ 5/)).toBeInTheDocument();
   });
 
   it("有 WebGL 时闭合入场：打开左右心直接剖开并切到对应泵血视角，手术刀可拿起放下", async () => {
@@ -138,6 +144,12 @@ describe("CirculationDemo", () => {
 
     await user.click(screen.getByRole("button", { name: /下一站/ }));
     expect(screen.getByText(/红细胞第 2 \/ 12 站/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "关闭红细胞站点解说" }));
+    expect(screen.queryByText(/红细胞第 2 \/ 12 站/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /肺内换气/ }));
+    expect(screen.getByText(/红细胞第 6 \/ 12 站/)).toBeInTheDocument();
   });
 
   it("二尖瓣关闭不全实验猜想可验证反流动画", async () => {

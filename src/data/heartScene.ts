@@ -72,7 +72,7 @@ export const FOCUS_COPY: Record<SceneFocus, { label: string; path: string }> = {
 
 export const PLAYBACK_SPEEDS = [0.5, 1, 1.5] as const;
 export const HEART_NOTE = "示意动画 · 非真实病例影像，不用于诊断";
-export const HEART_ASSET_NOTE = "几何 BodyParts3D（CC BY 4.0）";
+export const HEART_ASSET_NOTE = "心脏/气管 BodyParts3D（CC BY 4.0）· 双肺为肺段点云包络重建";
 export const OXY_BLOOD = "#ff5b64";
 export const DEOXY_BLOOD = "#4c8dff";
 

@@ -45,6 +45,20 @@ const VALVE_WORD: Record<ValveState, string> = {
 
 const VIEWS: readonly SceneFocus[] = ["overview", "left", "right"];
 
+// 手术刀提示用的结构中文名；缺省时回退到部件 id。
+const CUT_PART_LABELS: Record<string, string> = {
+  "ventricle-wall": "心室壁",
+  "atrium-wall-left": "左心房壁",
+  "atrium-wall-right": "右心房壁",
+  aorta: "主动脉",
+  "pulmonary-trunk": "肺动脉",
+  svc: "上腔静脉",
+  ivc: "下腔静脉",
+  "lung-right": "右肺",
+  "lung-left": "左肺",
+  airway: "气管与支气管",
+};
+
 const TABS: readonly { id: CirculationTab; label: string; badge: string }[] = [
   { id: "heartbeat", label: "心动周期演示", badge: "五期搏动" },
   { id: "rbc", label: "双循环路径追踪", badge: "12 站闭环" },
@@ -79,10 +93,13 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
   const [open, setOpen] = useState(0);
   const [focus, setFocus] = useState<SceneFocus>("overview");
   const [scalpel, setScalpel] = useState(false);
+  const [freeCutPart, setFreeCutPart] = useState<string | null>(null);
+  const [cutEpoch, setCutEpoch] = useState(0);
   const [seek, setSeek] = useState({ ms: 0, token: 0 });
   const [restartToken, setRestartToken] = useState(0);
   // 心跳解说只在用户点选某一期后出现；示教控制先完整亮相，再收成下拉导航。
   const [cardVisible, setCardVisible] = useState(false);
+  const [copyClosed, setCopyClosed] = useState(false);
   const [toolbarOpen, setToolbarOpen] = useState(true);
   const [sceneReady, setSceneReady] = useState(false);
   const sceneInteractive = sceneReady || !supported;
@@ -171,6 +188,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
   /** 点哪一期：暂停心跳并平滑停在该期，同时展开解说卡。 */
   function selectPhase(index: number): void {
     setPlaying(false);
+    setCopyClosed(false);
     setCopyCollapsed(false);
     setCardVisible(true);
     seekTo(index);
@@ -179,6 +197,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
   /** 下一步：保持暂停，平滑推进到下一期，像心电图一样滑过去。 */
   function nextPhase(): void {
     setPlaying(false);
+    setCopyClosed(false);
     setCopyCollapsed(false);
     setCardVisible(true);
     seekTo((phaseIndex + 1) % CHAMBER_PHASES.length);
@@ -202,14 +221,17 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
   function openSide(side: SceneFocus): void {
     setFocus(side);
     setScalpel(false);
+    clearFreeCut();
     setOpen(0.86);
   }
 
-  function sliceBy(delta: number): void {
-    setOpen((current) => Math.min(0.92, current + delta));
+  function clearFreeCut(): void {
+    setFreeCutPart(null);
+    setCutEpoch((epoch) => epoch + 1);
   }
 
   function stepStation(delta: 1 | -1): void {
+    setCopyClosed(false);
     setStationIndex((prev) => {
       const next = nextStationIndex(prev, delta);
       const station = RBC_STATIONS[next];
@@ -227,6 +249,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
   function selectStation(nextIndex: number): void {
     const station = RBC_STATIONS[nextIndex];
     if (!station) return;
+    setCopyClosed(false);
     setStationIndex(nextIndex);
     setFocus(station.sceneFocus);
     setInspectParts(station.highlightParts);
@@ -284,7 +307,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
   const isSplitWith2D = supported && tab !== "heartbeat";
   const isGameTab = tab === "oxygen";
   const showToolbar = tab === "heartbeat" || narrow3DOpen;
-  const showCopy = !isGameTab && (tab !== "heartbeat" || cardVisible);
+  const showCopy = !isGameTab && !copyClosed && (tab !== "heartbeat" || cardVisible);
 
   return (
     <div
@@ -329,7 +352,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                   type="button"
                   className={`circ-scalpel${scalpel ? " is-on" : ""}`}
                   aria-pressed={scalpel}
-                  title="拿起手术刀后，鼠标划过心脏即可剖开外层"
+                  title="拿起手术刀后，点选任意结构即可切开，按住向下拖动加深切口；右键拖动旋转视角"
                   onClick={() => setScalpel((on) => !on)}
                 >
                   <ScalpelIcon />
@@ -341,6 +364,7 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                     className="circ-cut-toggle"
                     onClick={() => {
                       setScalpel(false);
+                      clearFreeCut();
                       setOpen(0);
                     }}
                   >
@@ -424,7 +448,8 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                   highlightParts={inspectParts}
                   regurgitation={regurgitation}
                   scalpel={scalpel}
-                  onSlice={sliceBy}
+                  cutEpoch={cutEpoch}
+                  onFreeCut={setFreeCutPart}
                   onWebGLFailed={() => setWebglFailed(true)}
                   onReady={() => setSceneReady(true)}
                 />
@@ -459,6 +484,16 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
               含氧较高（鲜红）
             </span>
           </div>
+          {supported && scalpel && (
+            <div className="scalpel-hint">
+              <span>点选要切开的结构，按住向下拖动加深切口；右键拖动旋转视角</span>
+              {freeCutPart && (
+                <button type="button" className="diagram-btn" onClick={clearFreeCut}>
+                  复原{CUT_PART_LABELS[freeCutPart] ?? "切面"}
+                </button>
+              )}
+            </div>
+          )}
         </figure>
 
         {/* 有 WebGL 时，除心跳模式显示紧凑 2D 联动小窗外，其余两大模式展开 2D 交互主面板 */}
@@ -633,14 +668,24 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                     </p>
                     <h3>{activeStation.name}</h3>
                   </div>
-                  <button
-                    type="button"
-                    className="circ-copy-toggle"
-                    aria-expanded={!copyCollapsed}
-                    onClick={() => setCopyCollapsed((c) => !c)}
-                  >
-                    {copyCollapsed ? "展开" : "收起"}
-                  </button>
+                  <div className="circ-copy-meta">
+                    <button
+                      type="button"
+                      className="circ-copy-toggle"
+                      aria-expanded={!copyCollapsed}
+                      onClick={() => setCopyCollapsed((c) => !c)}
+                    >
+                      {copyCollapsed ? "展开" : "收起"}
+                    </button>
+                    <button
+                      type="button"
+                      className="circ-copy-close"
+                      aria-label="关闭红细胞站点解说"
+                      onClick={() => setCopyClosed(true)}
+                    >
+                      <UiIcon name="close" />
+                    </button>
+                  </div>
                 </div>
                 {!copyCollapsed && (
                   <>
@@ -680,6 +725,17 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                     >
                       {copyCollapsed ? "展开" : "收起"}
                     </button>
+                    <button
+                      type="button"
+                      className="circ-copy-close"
+                      aria-label="关闭心动周期解说"
+                      onClick={() => {
+                        setCopyClosed(true);
+                        setCardVisible(false);
+                      }}
+                    >
+                      <UiIcon name="close" />
+                    </button>
                   </div>
                 </div>
                 {!copyCollapsed && (
@@ -717,20 +773,31 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
               <p>{tab === "rbc" ? "红细胞路线图" : "心动周期时间轴"}</p>
             </div>
             {tab === "rbc" ? (
-              <ol className="circ-steps circ-steps-rbc">
-                {RBC_LEGS.map((leg, idx) => (
-                  <li key={leg.label}>
-                    <button
-                      type="button"
-                      aria-current={idx === activeLeg ? "step" : undefined}
-                      onClick={() => selectStation(leg.start)}
-                    >
-                      <span>{String(idx + 1).padStart(2, "0")}</span>
-                      {leg.label}
-                    </button>
-                  </li>
-                ))}
-              </ol>
+              <>
+                <div className={`circ-ecg${playing ? " is-playing" : ""}`} aria-hidden="true">
+                  <span className="circ-ecg-trace" />
+                  <span
+                    className="circ-ecg-dot"
+                    style={{
+                      left: `${(stationIndex / Math.max(1, RBC_STATIONS.length - 1)) * 100}%`,
+                    }}
+                  />
+                </div>
+                <ol className="circ-steps circ-steps-rbc">
+                  {RBC_LEGS.map((leg, idx) => (
+                    <li key={leg.label}>
+                      <button
+                        type="button"
+                        aria-current={idx === activeLeg ? "step" : undefined}
+                        onClick={() => selectStation(leg.start)}
+                      >
+                        <span>{String(idx + 1).padStart(2, "0")}</span>
+                        {leg.label}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              </>
             ) : (
               <>
                 <div className={`circ-ecg${playing ? " is-playing" : ""}`} aria-hidden="true">

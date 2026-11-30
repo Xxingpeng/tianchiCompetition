@@ -1466,8 +1466,8 @@ html[data-heart-pulse="off"] .assistant-launcher img {
 
 .assistant-composer textarea {
   field-sizing: content;
-  min-height: 2rem;
-  max-height: 7rem;
+  min-height: 3.1rem;
+  max-height: 10rem;
   padding: 0.35rem 0.5rem 0.15rem;
   border: 0;
   background: transparent;
@@ -2451,8 +2451,8 @@ html[data-heart-pulse="off"] .assistant-launcher img {
   display: grid;
   gap: 0.45rem;
   padding: 0.65rem 0.78rem;
-  background: rgb(30 41 59 / 90%);
-  border: 1px solid rgb(56 189 248 / 32%);
+  background: transparent;
+  border: 1px solid rgb(56 189 248 / 18%);
   border-radius: 10px;
   margin-bottom: 0.8rem;
   font-size: 0.8rem;
@@ -3481,14 +3481,76 @@ html[data-heart-pulse="off"] .assistant-launcher img {
   font-size: var(--ui-size);
 }
 
-/* 首页底部双按钮：去渐变、去辉光，深灰底 + 1px 边框；副标题 12px/60% 跟在同一行 */
+/* 首页底部双按钮：深灰底 + 1px 边框；悬停时一条心电图从左向右滑过，按下有实心回弹 */
 .ct-cta {
+  position: relative;
+  overflow: hidden;
   border: 1px solid var(--line);
   background: var(--stage-gray);
   color: var(--ink);
   font-size: var(--ui-size);
   font-weight: 500;
   box-shadow: none;
+  transition:
+    transform 90ms ease,
+    box-shadow 120ms ease,
+    border-color 150ms ease,
+    background 150ms ease;
+}
+
+.ct-cta::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 5px;
+  height: 14px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='18' viewBox='0 0 96 18'%3E%3Cpath d='M0 10h26l4-1.4 3 1.4h10l3-6 4 13 3-7h8l3-1.4 3 1.4h28' fill='none' stroke='%23ff8f9a' stroke-width='1.1' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-size: 96px 18px;
+  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  opacity: 0;
+  transform: translateX(-24%);
+  transition:
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease;
+  pointer-events: none;
+}
+
+.ct-cta:hover:not(:disabled)::before {
+  opacity: 0.55;
+  transform: translateX(0);
+  animation: ct-ecg-slide 1.6s linear infinite;
+}
+
+.ct-cta:active:not(:disabled) {
+  transform: translateY(1px) scale(0.986);
+  box-shadow: inset 0 3px 8px rgb(0 0 0 / 42%);
+}
+
+@keyframes ct-ecg-slide {
+  from {
+    background-position-x: -96px;
+  }
+  to {
+    background-position-x: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ct-cta,
+  .ct-cta::before {
+    transition: none;
+  }
+  .ct-cta:hover:not(:disabled)::before {
+    animation: none;
+    opacity: 0.4;
+    transform: none;
+  }
+  .ct-cta:active:not(:disabled) {
+    transform: none;
+  }
 }
 
 .ct-cta:hover {
@@ -3558,8 +3620,24 @@ html[data-heart-pulse="off"] .assistant-launcher img {
 }
 
 .detail-head {
-  background: var(--stage-gray);
+  background: transparent;
   backdrop-filter: none;
+}
+
+/* 结构详情改为透明帷幕：去掉底色与边框，文字直接压在舞台上 */
+.detail-panel.hud-panel {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.detail-panel .detail-head {
+  border-bottom: 0;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .eyebrow {

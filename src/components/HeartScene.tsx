@@ -38,7 +38,8 @@ interface Props {
   highlightParts?: readonly string[];
   regurgitation?: boolean;
   scalpel?: boolean;
-  onSlice?: (delta: number) => void;
+  cutEpoch?: number;
+  onFreeCut?: (partId: string | null) => void;
   onWebGLFailed?: () => void;
   onReady?: () => void;
 }
@@ -53,6 +54,18 @@ interface SceneApi {
   setHighlightParts: (parts: readonly string[]) => void;
   setRegurgitation: (enabled: boolean) => void;
   setScalpel: (enabled: boolean) => void;
+  clearCut: () => void;
+}
+
+interface FreeCut {
+  partId: string;
+  mesh: THREE.Mesh;
+  baseMaterial: THREE.Material | THREE.Material[];
+  outer: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
+  inner: THREE.Mesh | null;
+  plane: THREE.Plane;
+  originConstant: number;
+  maxDepth: number;
 }
 
 type Status = { kind: "loading" } | { kind: "ready" } | { kind: "failed"; reason: string };
@@ -110,8 +123,9 @@ const FLOW_RATE = 0.078;
 const BLUE = new THREE.Color(DEOXY_BLOOD);
 const RED = new THREE.Color(OXY_BLOOD);
 const BODY_POINT = new THREE.Vector3(0.42, 0.2, -1.5);
-const LUNG_LEFT = new THREE.Vector3(1.26, 0.38, 0.12);
-const LUNG_RIGHT = new THREE.Vector3(-1.26, 0.38, 0.12);
+// 双肺网格的真实中心（按心室外壳归一化后的坐标），粒子换气点直接落在肺体内。
+const LUNG_LEFT = new THREE.Vector3(0.86, 0.42, 0.24);
+const LUNG_RIGHT = new THREE.Vector3(-1.38, 0.45, 0.24);
 
 function clamp01(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -221,7 +235,8 @@ export default function HeartScene({
   highlightParts = [],
   regurgitation = false,
   scalpel = false,
-  onSlice,
+  cutEpoch = 0,
+  onFreeCut,
   onWebGLFailed,
   onReady,
 }: Props) {
@@ -232,7 +247,7 @@ export default function HeartScene({
   const onReadyRef = useRef(onReady);
   const lastRestartRef = useRef(restartToken);
   const scalpelRef = useRef(scalpel);
-  const onSliceRef = useRef(onSlice);
+  const onFreeCutRef = useRef(onFreeCut);
   const supported = useMemo(() => hasWebGL(), []);
   const [status, setStatus] = useState<Status>({ kind: "loading" });
   const [loaded, setLoaded] = useState(0);
@@ -243,8 +258,8 @@ export default function HeartScene({
     onWebGLFailedRef.current = onWebGLFailed;
     onReadyRef.current = onReady;
     scalpelRef.current = scalpel;
-    onSliceRef.current = onSlice;
-  }, [onPhaseChange, onWebGLFailed, onReady, scalpel, onSlice]);
+    onFreeCutRef.current = onFreeCut;
+  }, [onPhaseChange, onWebGLFailed, onReady, scalpel, onFreeCut]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -346,45 +361,131 @@ export default function HeartScene({
     const onContextMenu = (event: MouseEvent): void => event.preventDefault();
     renderer.domElement.addEventListener("contextmenu", onContextMenu);
 
-    // 手术刀：鼠标悬停在心脏表面横向划动，按划过距离累加切口深度。
+    // 手术刀：点哪件切哪件。点中的结构沿当前视线方向出现剖切面，按住向下拖动加深；
+    // 剖开后用背面内衬材质表现断面的内表面，其他结构保持完整。
     const sliceRaycaster = new THREE.Raycaster();
     const slicePointer = new THREE.Vector2();
-    let lastSliceX: number | null = null;
+    let freeCut: FreeCut | null = null;
+    let cutting = false;
+    let lastCutY = 0;
 
-    function overHeart(event: PointerEvent): boolean {
-      if (!ready) return false;
+    function pickPart(event: PointerEvent): THREE.Intersection<THREE.Mesh> | null {
+      if (!ready) return null;
       const rect = renderer.domElement.getBoundingClientRect();
-      if (rect.width === 0 || rect.height === 0) return false;
+      if (rect.width === 0 || rect.height === 0) return null;
       slicePointer.set(
         ((event.clientX - rect.left) / rect.width) * 2 - 1,
         -((event.clientY - rect.top) / rect.height) * 2 + 1,
       );
       sliceRaycaster.setFromCamera(slicePointer, camera);
-      return sliceRaycaster.intersectObjects(sliceTargets, false).length > 0;
+      const hits = sliceRaycaster.intersectObjects(
+        sliceTargets.filter((target) => target.visible),
+        false,
+      );
+      const hit = hits[0];
+      return hit ? (hit as THREE.Intersection<THREE.Mesh>) : null;
     }
 
-    function onSliceMove(event: PointerEvent): void {
-      if (!scalpelRef.current || event.buttons !== 0) {
-        lastSliceX = null;
+    function clearFreeCut(notify = true): void {
+      if (!freeCut) return;
+      const cut = freeCut;
+      cut.mesh.material = cut.baseMaterial;
+      if (cut.inner) {
+        cut.inner.parent?.remove(cut.inner);
+        (cut.inner.material as THREE.Material).dispose();
+      }
+      cut.outer.dispose();
+      freeCut = null;
+      cutting = false;
+      if (notify) onFreeCutRef.current?.(null);
+    }
+
+    function beginFreeCut(event: PointerEvent): void {
+      const hit = pickPart(event);
+      if (!hit || !clipPlane) return;
+      const partId =
+        typeof hit.object.userData.partId === "string" ? hit.object.userData.partId : null;
+      if (!partId) return;
+      if (freeCut?.partId === partId) {
+        cutting = true;
+        lastCutY = event.clientY;
         return;
       }
-      if (!overHeart(event)) {
-        lastSliceX = null;
+      clearFreeCut();
+      const mesh = hit.object;
+      const base = mesh.material as THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial;
+      const normal = camera.getWorldDirection(new THREE.Vector3()).negate();
+      const anchor = hit.point.clone().addScaledVector(normal, 0.01);
+      const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(normal, anchor);
+      const outer = base.clone();
+      outer.clippingPlanes = [clipPlane, plane];
+      const innerColor = base.color.clone().multiplyScalar(0.4).offsetHSL(0.008, 0.05, 0);
+      const innerMaterial = new THREE.MeshStandardMaterial({
+        color: innerColor,
+        roughness: 0.88,
+        metalness: 0,
+        side: THREE.BackSide,
+        clippingPlanes: [clipPlane, plane],
+        envMapIntensity: 0.06,
+      });
+      const inner = new THREE.Mesh(mesh.geometry, innerMaterial);
+      inner.position.copy(mesh.position);
+      inner.rotation.copy(mesh.rotation);
+      inner.scale.copy(mesh.scale);
+      mesh.parent?.add(inner);
+      const baseMaterial = mesh.material;
+      mesh.material = outer;
+      const worldScale = Math.max(mesh.scale.x, mesh.scale.y, mesh.scale.z);
+      const maxDepth = Math.max(
+        0.08,
+        (mesh.geometry.boundingSphere?.radius ?? 0.6) * worldScale * 0.85,
+      );
+      freeCut = {
+        partId,
+        mesh,
+        baseMaterial,
+        outer,
+        inner,
+        plane,
+        originConstant: plane.constant,
+        maxDepth,
+      };
+      cutting = true;
+      lastCutY = event.clientY;
+      onFreeCutRef.current?.(partId);
+    }
+
+    function onCutPointerDown(event: PointerEvent): void {
+      if (!scalpelRef.current || event.button !== 0) return;
+      beginFreeCut(event);
+    }
+
+    function onCutPointerMove(event: PointerEvent): void {
+      if (!scalpelRef.current) return;
+      if (!freeCut || !cutting) return;
+      if ((event.buttons & 1) === 0) {
+        cutting = false;
         return;
       }
-      if (lastSliceX !== null) {
-        const dx = Math.abs(event.clientX - lastSliceX);
-        if (dx >= 1) onSliceRef.current?.(Math.min(0.05, 0.0022 * dx + 0.0015));
+      const dy = event.clientY - lastCutY;
+      lastCutY = event.clientY;
+      if (dy !== 0) {
+        // 向下拖 = 剖切面向结构深处推进；限制在初始切面与 0.85 倍包围球半径之间。
+        freeCut.plane.constant = Math.max(
+          freeCut.originConstant - freeCut.maxDepth,
+          Math.min(freeCut.originConstant, freeCut.plane.constant - dy * 0.003),
+        );
       }
-      lastSliceX = event.clientX;
     }
 
-    function onSliceLeave(): void {
-      lastSliceX = null;
+    function onCutPointerUp(): void {
+      cutting = false;
     }
 
-    renderer.domElement.addEventListener("pointermove", onSliceMove);
-    renderer.domElement.addEventListener("pointerleave", onSliceLeave);
+    renderer.domElement.addEventListener("pointerdown", onCutPointerDown);
+    renderer.domElement.addEventListener("pointermove", onCutPointerMove);
+    renderer.domElement.addEventListener("pointerup", onCutPointerUp);
+    renderer.domElement.addEventListener("pointerleave", onCutPointerUp);
 
     scene.add(new THREE.HemisphereLight(0xcfe2ff, 0x2a1016, 0.6));
     const key = new THREE.DirectionalLight(0xffe7d8, 2.6);
@@ -460,8 +561,8 @@ export default function HeartScene({
         };
       }
       return {
-        target: new THREE.Vector3(0.02, 0.0, -0.06),
-        position: new THREE.Vector3(0.48 * aspectFit, -8.25 * aspectFit, 1.82 * aspectFit),
+        target: new THREE.Vector3(0.02, 0.0, -0.02),
+        position: new THREE.Vector3(0.42 * aspectFit, -6.9 * aspectFit, 1.66 * aspectFit),
       };
     }
 
@@ -577,6 +678,8 @@ export default function HeartScene({
 
     function setScalpel(enabled: boolean): void {
       renderer.domElement.classList.toggle("is-scalpel", enabled);
+      // 拿起手术刀时左键用于切割，旋转视角改由右键拖动，避免一刀下去变成转镜头。
+      controls.mouseButtons.LEFT = enabled ? null : THREE.MOUSE.ROTATE;
       if (enabled) renderer.domElement.style.cursor = "";
     }
 
@@ -590,6 +693,7 @@ export default function HeartScene({
       setHighlightParts,
       setRegurgitation,
       setScalpel,
+      clearCut: () => clearFreeCut(),
     };
     setScalpel(scalpelRef.current);
 
@@ -846,6 +950,37 @@ export default function HeartScene({
           polygonOffsetUnits: -1,
         }),
       );
+      const lungMaterial = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xa65a63,
+          roughness: 0.72,
+          metalness: 0,
+          clearcoat: 0.08,
+          clearcoatRoughness: 0.6,
+          sheen: 0.32,
+          sheenColor: new THREE.Color(0xd5939a),
+          sheenRoughness: 0.85,
+          emissive: 0x1c0709,
+          emissiveIntensity: 0.24,
+          side: THREE.FrontSide,
+          envMapIntensity: 0.26,
+        }),
+      );
+      const airwayMaterial = track(
+        new THREE.MeshPhysicalMaterial({
+          color: 0xd8aaa4,
+          roughness: 0.5,
+          metalness: 0,
+          clearcoat: 0.2,
+          clearcoatRoughness: 0.4,
+          sheen: 0.3,
+          sheenColor: new THREE.Color(0xf0cec4),
+          emissive: 0x24100f,
+          emissiveIntensity: 0.3,
+          side: THREE.FrontSide,
+          envMapIntensity: 0.4,
+        }),
+      );
 
       atriaGroup = new THREE.Group();
       ventricleGroup = new THREE.Group();
@@ -871,6 +1006,10 @@ export default function HeartScene({
           material = track(cavityMaterial.clone());
         } else if (part.id.startsWith("papillary")) {
           material = muscleMaterial;
+        } else if (part.group === "lung") {
+          material = lungMaterial;
+        } else if (part.group === "airway") {
+          material = airwayMaterial;
         } else if (part.group === "coronary") {
           material = track(
             new THREE.MeshStandardMaterial({
@@ -920,6 +1059,10 @@ export default function HeartScene({
         const mesh = new THREE.Mesh(geometry, material);
         mesh.userData.partId = part.id;
         sliceTargets.push(mesh);
+        // 肺与气管树整体缩到 95%，让心脏在画面里更突出；两者等比缩放，解剖关系不变。
+        if (part.group === "lung" || part.group === "airway") {
+          mesh.scale.setScalar(0.95);
+        }
         if (part.id === "lv" || part.id === "rv" || part.id === "la" || part.id === "ra") {
           const cavityCenter = toVector(part.bounds[0])
             .applyMatrix4(norm)
@@ -1013,24 +1156,6 @@ export default function HeartScene({
 
       for (const valve of manifest.valves) {
         addValve(valve, toVector(valve.center).applyMatrix4(norm), scale, clip);
-      }
-
-      const lungGeometry = track(new THREE.IcosahedronGeometry(1, 1));
-      const lungMaterial = track(
-        new THREE.MeshBasicMaterial({
-          color: 0x6f9bd6,
-          wireframe: true,
-          transparent: true,
-          opacity: 0.14,
-          blending: THREE.AdditiveBlending,
-          depthWrite: false,
-        }),
-      );
-      for (const sign of [1, -1]) {
-        const lung = new THREE.Mesh(lungGeometry, lungMaterial);
-        lung.position.set(sign * 1.26, 0.38, 0.12);
-        lung.scale.set(0.48, 0.36, 0.78);
-        scene.add(lung);
       }
 
       const bodyMaterial = track(
@@ -1522,8 +1647,10 @@ export default function HeartScene({
       cancelAnimationFrame(frame);
       resizeObserver.disconnect();
       renderer.domElement.removeEventListener("contextmenu", onContextMenu);
-      renderer.domElement.removeEventListener("pointermove", onSliceMove);
-      renderer.domElement.removeEventListener("pointerleave", onSliceLeave);
+      renderer.domElement.removeEventListener("pointerdown", onCutPointerDown);
+      renderer.domElement.removeEventListener("pointermove", onCutPointerMove);
+      renderer.domElement.removeEventListener("pointerup", onCutPointerUp);
+      renderer.domElement.removeEventListener("pointerleave", onCutPointerUp);
       controls.dispose();
       scene.environment = null;
       for (const resource of resources) resource.dispose();
@@ -1575,6 +1702,10 @@ export default function HeartScene({
   useEffect(() => {
     apiRef.current?.setScalpel(scalpel);
   }, [scalpel]);
+
+  useEffect(() => {
+    if (cutEpoch > 0) apiRef.current?.clearCut();
+  }, [cutEpoch]);
 
   if (!supported) {
     return (
