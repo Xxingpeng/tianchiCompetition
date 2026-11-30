@@ -54,7 +54,11 @@ NOTE_SUFFIX = "双肺为 BodyParts3D 肺内构件点云的包络重建；气管�
 
 def _fids_for(fma: str) -> list[str]:
     rows = PART_TABLE.read_text(encoding="utf-8").splitlines()
-    ids = {parts[2] for parts in (row.split("\t") for row in rows) if len(parts) >= 3 and parts[0] == fma}
+    ids = {
+        parts[2]
+        for parts in (row.split("\t") for row in rows)
+        if len(parts) >= 3 and parts[0] == fma
+    }
     if not ids:
         raise ValueError(f"{fma} 在 {PART_TABLE.name} 里没有构成件")
     return sorted(ids)
@@ -113,9 +117,7 @@ def build_lung(part_id: str) -> Mesh:
 
     lo = sample.min(axis=0) - 8.0
     shape = tuple(np.ceil((sample.max(axis=0) + 8.0 - lo) / LUNG_SPACING).astype(int))
-    mask = voxelize_mesh(
-        Mesh(sample, boundary), shape, LUNG_SPACING, lo, cast_axis=0
-    )
+    mask = voxelize_mesh(Mesh(sample, boundary), shape, LUNG_SPACING, lo, cast_axis=0)
     xs = lo[0] + (np.arange(shape[0]) + 0.5) * LUNG_SPACING
     if int(spec["clip_sign"]) > 0:
         mask &= (xs < float(spec["clip_x"]))[:, None, None]
@@ -193,9 +195,7 @@ def update_manifest(entries: list[dict[str, object]]) -> None:
     note = str(manifest["note"])
     if NOTE_SUFFIX not in note:
         manifest["note"] = f"{note}{NOTE_SUFFIX}"
-    MANIFEST.write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
-    )
+    MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
 def main() -> None:
@@ -210,13 +210,17 @@ def main() -> None:
             raise ValueError(f"{part_id}.glb 超过单文件预算：{len(data)} B")
         (OUT_DIR / f"{part_id}.glb").write_bytes(data)
         entries.append(_part_entry(part_id, "lung", str(spec["color"]), mesh, data))
-        print(f"{part_id:12s} {len(mesh.vertices):6d} 顶点 {len(mesh.faces):6d} 面 {len(data):9d} B")
+        print(
+            f"{part_id:12s} {len(mesh.vertices):6d} 顶点 {len(mesh.faces):6d} 面 {len(data):9d} B"
+        )
 
     airway = build_airway()
     data = write_glb(airway, AIRWAY_COLOR)
     (OUT_DIR / "airway.glb").write_bytes(data)
     entries.append(_part_entry("airway", "airway", AIRWAY_COLOR, airway, data))
-    print(f"{'airway':12s} {len(airway.vertices):6d} 顶点 {len(airway.faces):6d} 面 {len(data):9d} B")
+    print(
+        f"{'airway':12s} {len(airway.vertices):6d} 顶点 {len(airway.faces):6d} 面 {len(data):9d} B"
+    )
 
     update_manifest(entries)
     manifest = json.loads(MANIFEST.read_text(encoding="utf-8"))
