@@ -49,6 +49,7 @@ const PATHS = {
     </>
   ),
   stop: <rect x="4.6" y="4.6" width="6.8" height="6.8" rx="1" fill="currentColor" stroke="none" />,
+  send: <path d="M8 13.2V3.4M4.3 7.1 8 3.4l3.7 3.7" />,
   "arrow-left": <path d="M13 8H3M6.5 4.5 3 8l3.5 3.5" />,
   "chevron-left": <path d="M10 3.5 5.5 8l4.5 4.5" />,
   "chevron-right": <path d="M6 3.5 10.5 8 6 12.5" />,

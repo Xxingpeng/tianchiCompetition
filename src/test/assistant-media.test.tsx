@@ -99,6 +99,25 @@ describe("AssistantPanel 图片与语音", () => {
     expect(sentBodies[0]?.text).toBe("请识别这张教学图里的解剖结构，并说明它们的位置关系。");
   }, 10000);
 
+  it("粘贴剪贴板图片会挂进附件条，并仍需勾选教学用途", async () => {
+    const user = userEvent.setup();
+    render(<AssistantPanel focus={null} />);
+    await user.click(screen.getByRole("button", { name: "问问小心" }));
+
+    const file = new File([new Uint8Array([1])], "clip.png", { type: "image/png" });
+    const paste = new Event("paste", { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, "clipboardData", {
+      value: { items: [{ kind: "file", type: "image/png", getAsFile: () => file }] },
+    });
+    fireEvent(screen.getByRole("textbox"), paste);
+
+    expect(await screen.findByText("clip.png")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "发送" })).toBeDisabled();
+
+    await user.click(screen.getByRole("checkbox", { name: "仅限教学示意图，不含病人信息" }));
+    expect(screen.getByRole("button", { name: "发送" })).toBeEnabled();
+  }, 10000);
+
   it("没有 MediaRecorder 时不显示语音按钮，但保留图片入口", async () => {
     const user = userEvent.setup();
     render(<AssistantPanel focus={null} />);

@@ -465,25 +465,25 @@ describe("AssistantPanel", () => {
     await user.click(screen.getByRole("button", { name: "问问小心" }));
     const handle = screen.getByRole("separator", { name: /调整小心面板高度/ });
     expect(handle).toHaveAttribute("aria-orientation", "horizontal");
-    expect(handle).toHaveAttribute("aria-valuenow", "544");
+    expect(handle).toHaveAttribute("aria-valuenow", "552");
 
     act(() => {
       handle.focus();
     });
     await user.keyboard("{ArrowDown}");
-    expect(handle).toHaveAttribute("aria-valuenow", "520");
-    expect(localStorage.getItem("anatomy-sketch-assistant-height")).toBe("520");
+    expect(handle).toHaveAttribute("aria-valuenow", "528");
+    expect(localStorage.getItem("anatomy-sketch-assistant-height-v2")).toBe("528");
 
     unmount();
     render(<AssistantPanel focus={null} />);
     await user.click(screen.getByRole("button", { name: "问问小心" }));
     expect(screen.getByRole("separator", { name: /调整小心面板高度/ })).toHaveAttribute(
       "aria-valuenow",
-      "520",
+      "528",
     );
     expect(
       document.getElementById("assistant-panel")?.style.getPropertyValue("--assistant-height"),
-    ).toBe("520px");
+    ).toBe("528px");
   });
 
   it("多条来源在回答完成时全部列出", async () => {

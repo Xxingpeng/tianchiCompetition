@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ClipboardEvent,
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
@@ -128,8 +129,8 @@ const PANEL_WIDTH_DEFAULT = 480;
 const PANEL_WIDTH_MIN = 320;
 const PANEL_WIDTH_MAX = 760;
 const PANEL_WIDTH_STEP = 32;
-const PANEL_HEIGHT_KEY = "anatomy-sketch-assistant-height";
-const PANEL_HEIGHT_DEFAULT = 544;
+const PANEL_HEIGHT_KEY = "anatomy-sketch-assistant-height-v2";
+const PANEL_HEIGHT_DEFAULT = 720;
 const PANEL_HEIGHT_MIN = 460;
 const PANEL_HEIGHT_STEP = 24;
 const SOURCE_REVEAL_MS = 300;
@@ -671,7 +672,9 @@ export function AssistantPanel({
 
   function resizeHeightByKey(event: KeyboardEvent<HTMLDivElement>) {
     const measured = panelRef.current?.getBoundingClientRect().height ?? 0;
-    const current = heightRef.current ?? (measured > 0 ? measured : PANEL_HEIGHT_DEFAULT);
+    const current =
+      heightRef.current ??
+      (measured > 0 ? measured : Math.min(PANEL_HEIGHT_DEFAULT, panelHeightCeiling()));
     let next: number;
     if (event.key === "ArrowUp") next = current + PANEL_HEIGHT_STEP;
     else if (event.key === "ArrowDown") next = current - PANEL_HEIGHT_STEP;
@@ -852,6 +855,16 @@ export function AssistantPanel({
     } finally {
       if (aliveRef.current) setImageBusy(false);
     }
+  }
+
+  function handlePaste(event: ClipboardEvent<HTMLElement>) {
+    if (busy) return;
+    const file = Array.from(event.clipboardData?.items ?? [])
+      .find((item) => item.kind === "file" && item.type.startsWith("image/"))
+      ?.getAsFile();
+    if (!file) return;
+    event.preventDefault();
+    void pickImage(file);
   }
 
   function clearImage() {
@@ -1066,6 +1079,7 @@ export function AssistantPanel({
           ref={panelRef}
           className="assistant-panel"
           aria-label="小心 · 心脏学习助手"
+          onPaste={handlePaste}
           style={
             panelWidth === null && panelHeight === null
               ? undefined
@@ -1097,7 +1111,7 @@ export function AssistantPanel({
             aria-label="拖动或在聚焦后按上下方向键调整小心面板高度"
             aria-valuemin={PANEL_HEIGHT_MIN}
             aria-valuemax={panelHeightCeiling()}
-            aria-valuenow={panelHeight ?? PANEL_HEIGHT_DEFAULT}
+            aria-valuenow={panelHeight ?? Math.min(PANEL_HEIGHT_DEFAULT, panelHeightCeiling())}
             tabIndex={0}
             onPointerDown={startHeightResize}
             onPointerMove={moveHeightResize}
@@ -1109,25 +1123,38 @@ export function AssistantPanel({
             <img className="assistant-avatar" src={xiaoxinFace} alt="" width={40} height={40} />
             <div className="assistant-identity">
               <h2>小心</h2>
-              <p className="assistant-sub">心脏学习助手 · 基于公开资料 · 不提供医疗建议</p>
+              <p className="assistant-sub">心脏学习助手</p>
             </div>
-          </header>
-
-          {onOpenQuiz && (
-            <div className="assistant-shortcuts" aria-label="小心课堂快捷入口">
+            <div className="assistant-head-actions">
+              {onOpenQuiz && (
+                <button
+                  type="button"
+                  className="assistant-head-btn"
+                  aria-label="小心科学闯关"
+                  title="小心科学闯关"
+                  onClick={() => {
+                    cancelVoice();
+                    setOpen(false);
+                    onOpenQuiz();
+                  }}
+                >
+                  <UiIcon name="target" />
+                </button>
+              )}
               <button
                 type="button"
-                className="assistant-shortcut-btn"
+                className="assistant-head-btn"
+                aria-label="收起对话"
+                title="收起对话"
                 onClick={() => {
                   cancelVoice();
                   setOpen(false);
-                  onOpenQuiz();
                 }}
               >
-                <UiIcon name="target" /> 小心科学闯关
+                <UiIcon name="close" />
               </button>
             </div>
-          )}
+          </header>
 
           <div
             className="assistant-log"
@@ -1213,154 +1240,157 @@ export function AssistantPanel({
             {notice}
           </p>
 
-          {turns.length <= 1 && (
-            <div className="assistant-chips" aria-label="示例问题">
-              {(ct ? [...SUGGESTIONS, "当前 CT 这一层有哪些结构？"] : SUGGESTIONS).map(
-                (question) => (
-                  <button
-                    key={question}
-                    type="button"
-                    className="chip"
-                    disabled={busy}
-                    onClick={() => void submit(question, null)}
-                  >
-                    {question}
-                  </button>
-                ),
-              )}
-            </div>
-          )}
-
-          <form
-            className="assistant-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void submit(input);
-            }}
-          >
-            {image && (
-              <div className="assistant-attachment">
-                <img src={image.dataUrl} alt="" />
-                <div className="assistant-attachment-meta">
-                  <span className="assistant-attachment-name">{image.name ?? "教学图片"}</span>
-                  <label className="assistant-consent">
-                    <input
-                      type="checkbox"
-                      checked={imageConsent}
-                      onChange={(event) => {
-                        setImageConsent(event.target.checked);
-                        if (event.target.checked) setMediaError("");
-                      }}
-                    />
-                    仅限教学示意图，不含病人信息
-                  </label>
-                </div>
-                <button
-                  type="button"
-                  className="assistant-attachment-remove"
-                  aria-label="移除图片"
-                  onClick={clearImage}
-                >
-                  <UiIcon name="close" />
-                </button>
+          <div className="assistant-dock">
+            {turns.length <= 1 && (
+              <div className="assistant-chips" aria-label="示例问题">
+                {(ct ? [...SUGGESTIONS, "当前 CT 这一层有哪些结构？"] : SUGGESTIONS).map(
+                  (question) => (
+                    <button
+                      key={question}
+                      type="button"
+                      className="chip"
+                      disabled={busy}
+                      onClick={() => void submit(question, null)}
+                    >
+                      {question}
+                    </button>
+                  ),
+                )}
               </div>
             )}
-            <label htmlFor="assistant-question" className="visually-hidden">
-              向助手提问
-            </label>
-            <textarea
-              id="assistant-question"
-              ref={inputRef}
-              rows={2}
-              maxLength={400}
-              value={input}
-              placeholder="例如：左心室为什么比右心室壁厚？"
-              onChange={(event) => setInput(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault();
-                  void submit(input);
-                }
+
+            <form
+              className="assistant-composer"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void submit(input);
               }}
-            />
-            <div className="assistant-tools">
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="visually-hidden"
-                aria-label="选择教学图片"
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  void pickImage(file);
+            >
+              {image && (
+                <div className="assistant-attachment">
+                  <img src={image.dataUrl} alt="" />
+                  <div className="assistant-attachment-meta">
+                    <span className="assistant-attachment-name">{image.name ?? "教学图片"}</span>
+                    <label className="assistant-consent">
+                      <input
+                        type="checkbox"
+                        checked={imageConsent}
+                        onChange={(event) => {
+                          setImageConsent(event.target.checked);
+                          if (event.target.checked) setMediaError("");
+                        }}
+                      />
+                      仅限教学示意图，不含病人信息
+                    </label>
+                  </div>
+                  <button
+                    type="button"
+                    className="assistant-attachment-remove"
+                    aria-label="移除图片"
+                    onClick={clearImage}
+                  >
+                    <UiIcon name="close" />
+                  </button>
+                </div>
+              )}
+              <label htmlFor="assistant-question" className="visually-hidden">
+                向助手提问
+              </label>
+              <textarea
+                id="assistant-question"
+                ref={inputRef}
+                rows={1}
+                maxLength={400}
+                value={input}
+                placeholder="问小心：例如左心室为什么比右心室壁厚？"
+                onChange={(event) => setInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    void submit(input);
+                  }
                 }}
               />
-              <button
-                type="button"
-                className="assistant-tool"
-                aria-label="添加教学图片"
-                title="添加教学图片"
-                disabled={busy || imageBusy || recording || transcribing}
-                onClick={() => fileRef.current?.click()}
-              >
-                <UiIcon name="image" />
-              </button>
-              {voiceSupported && (
-                <button
-                  type="button"
-                  className={`assistant-tool${recording ? " is-recording" : ""}`}
-                  aria-label={recording ? "结束录音并转写" : "语音输入"}
-                  title={recording ? "结束录音并转写" : "语音输入"}
-                  aria-pressed={recording}
-                  disabled={busy || imageBusy || transcribing}
-                  onClick={toggleRecording}
-                >
-                  <UiIcon name={recording ? "stop" : "mic"} />
-                </button>
+              <div className="assistant-composer-bar">
+                <div className="assistant-tools">
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="visually-hidden"
+                    aria-label="选择教学图片"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      event.target.value = "";
+                      void pickImage(file);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="assistant-tool"
+                    aria-label="添加教学图片"
+                    title="添加教学图片"
+                    disabled={busy || imageBusy || recording || transcribing}
+                    onClick={() => fileRef.current?.click()}
+                  >
+                    <UiIcon name="image" />
+                  </button>
+                  {voiceSupported && (
+                    <button
+                      type="button"
+                      className={`assistant-tool${recording ? " is-recording" : ""}`}
+                      aria-label={recording ? "结束录音并转写" : "语音输入"}
+                      title={recording ? "结束录音并转写" : "语音输入"}
+                      aria-pressed={recording}
+                      disabled={busy || imageBusy || transcribing}
+                      onClick={toggleRecording}
+                    >
+                      <UiIcon name={recording ? "stop" : "mic"} />
+                    </button>
+                  )}
+                </div>
+                {busy ? (
+                  <button
+                    type="button"
+                    className="assistant-send"
+                    aria-label="停止"
+                    title="停止"
+                    onClick={stop}
+                  >
+                    <UiIcon name="stop" />
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    className="assistant-send"
+                    aria-label="发送"
+                    title="发送"
+                    disabled={
+                      (!input.trim() && !image) ||
+                      Boolean(image && !imageConsent) ||
+                      imageBusy ||
+                      recording ||
+                      transcribing
+                    }
+                  >
+                    <UiIcon name="send" />
+                  </button>
+                )}
+              </div>
+              {(recording || transcribing || imageBusy || mediaError) && (
+                <p className={mediaError ? "assistant-media-error" : "assistant-media-state"}>
+                  {mediaError ||
+                    (recording
+                      ? `正在聆听 ${formatRecordingTime(recordMs)} / 1:00`
+                      : imageBusy
+                        ? "正在处理图片…"
+                        : "正在转写…")}
+                </p>
               )}
-              {(recording || transcribing || imageBusy) && (
-                <span className="assistant-media-state" role="status">
-                  {recording
-                    ? `正在聆听 ${formatRecordingTime(recordMs)} / 1:00`
-                    : imageBusy
-                      ? "正在处理图片…"
-                      : "正在转写…"}
-                </span>
-              )}
-              {mediaError && (
-                <span className="assistant-media-error" role="alert">
-                  {mediaError}
-                </span>
-              )}
-            </div>
-            <div className="assistant-actions">
-              <p className="assistant-hint">Enter 发送 · Shift+Enter 换行 · 最多 400 字</p>
-              {busy ? (
-                <button type="button" className="assistant-send" onClick={stop}>
-                  停止
-                </button>
-              ) : (
-                <button
-                  type="submit"
-                  className="assistant-send"
-                  disabled={
-                    (!input.trim() && !image) ||
-                    Boolean(image && !imageConsent) ||
-                    imageBusy ||
-                    recording ||
-                    transcribing
-                  }
-                >
-                  发送
-                </button>
-              )}
-            </div>
-          </form>
+            </form>
 
-          <p className="assistant-foot">
-            切面与 3D 为教学示意，不是真实病例影像。请勿上传病人影像、报告或人脸。
-          </p>
+            <p className="assistant-foot">教学示意 · 不提供医疗建议 · 请勿上传病人影像或人脸</p>
+          </div>
         </section>
       )}
 
