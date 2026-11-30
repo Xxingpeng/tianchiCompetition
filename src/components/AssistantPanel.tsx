@@ -262,7 +262,6 @@ export function AssistantPanel({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
-  const hoveredRef = useRef(false);
   const panelRef = useRef<HTMLElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState<Offset>(savedOffset);
@@ -437,7 +436,7 @@ export function AssistantPanel({
   }, []);
 
   // 一分钟没被搭理时，小心朝最近的边缩出去只露一小截等用户来点；
-  // 面板开着聊天也一样，隔一阵没点就把玩偶收回最近的边。
+  // 悬停与键盘焦点都不阻止缩回（拖拽后按钮会带焦点），面板开着聊天也一样。
   useEffect(() => {
     if (dragging || peeking) return;
     let timer: number | null = null;
@@ -448,7 +447,7 @@ export function AssistantPanel({
       timer = window.setTimeout(() => {
         timer = null;
         const el = launcherRef.current;
-        if (!el || hoveredRef.current || document.activeElement === el) return;
+        if (!el) return;
         const rect = el.getBoundingClientRect();
         const peek = peekFor(rect, { width: window.innerWidth, height: window.innerHeight });
         if (!peek) return;
@@ -1582,11 +1581,9 @@ export function AssistantPanel({
         aria-controls={open ? "assistant-panel" : undefined}
         onPointerDown={startDrag}
         onPointerEnter={() => {
-          hoveredRef.current = true;
           noteActivity();
         }}
         onPointerLeave={() => {
-          hoveredRef.current = false;
           noteActivity();
         }}
         onPointerMove={(event) => {

@@ -336,19 +336,33 @@ describe("AssistantPanel", () => {
     }
   });
 
-  it("鼠标停留在小心上时不会触发久置探头", () => {
+  it("鼠标停在小心上或有键盘焦点时，久置照样缩回", () => {
     vi.useFakeTimers();
     try {
       render(<AssistantPanel focus={null} />);
       const button = screen.getByRole("button", { name: "问问小心" });
       mockRightLauncherRect(button);
       fireEvent.pointerEnter(button);
+      button.focus();
       act(() => {
         vi.advanceTimersByTime(60000);
       });
-      expect(button).not.toHaveClass("is-peeking");
+      expect(button).toHaveClass("is-peeking");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
-      fireEvent.pointerLeave(button);
+  it("拖到边上的小心在一分钟没点击后照样缩回（拖拽焦点不挡探头）", () => {
+    vi.useFakeTimers();
+    try {
+      render(<AssistantPanel focus={null} />);
+      const button = screen.getByRole("button", { name: "问问小心" });
+      mockRightLauncherRect(button);
+      fireEvent.pointerDown(button, { button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+      fireEvent.pointerMove(button, { pointerId: 1, clientX: 160, clientY: 100 });
+      fireEvent.pointerUp(button, { pointerId: 1, clientX: 160, clientY: 100 });
+      button.focus();
       act(() => {
         vi.advanceTimersByTime(60000);
       });
