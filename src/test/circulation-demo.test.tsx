@@ -65,14 +65,12 @@ describe("CirculationDemo", () => {
     const knife = screen.getByRole<HTMLInputElement>("slider", { name: /切口深度/ });
     expect(knife.value).toBe("0");
     expect(screen.getByText("合上", { selector: ".hc-knife-value" })).toBeInTheDocument();
-    expect(screen.getByText(/点右上角「打开左心/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "合上心脏" })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "打开左心" }));
     expect(screen.getByRole("button", { name: "左心" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText(/肺静脉 → 左心房 → 二尖瓣/)).toBeInTheDocument();
     expect(screen.getByText("86%")).toBeInTheDocument();
-    expect(screen.queryByText(/点右上角「打开左心/)).not.toBeInTheDocument();
 
     const scalpel = screen.getByRole("button", { name: /手术刀/ });
     expect(scalpel).toHaveAttribute("aria-pressed", "false");

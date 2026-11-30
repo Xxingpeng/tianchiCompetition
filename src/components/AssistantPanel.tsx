@@ -860,10 +860,7 @@ export function AssistantPanel({
             <img className="assistant-avatar" src={xiaoxinFace} alt="" width={40} height={40} />
             <div className="assistant-identity">
               <h2>小心</h2>
-              <p className="assistant-sub">
-                心脏学习助手 · 范围：心脏解剖、心血管生理、常见病概念与 CT 基础 · 基于公开资料检索 ·
-                不提供医疗建议
-              </p>
+              <p className="assistant-sub">心脏学习助手 · 基于公开资料 · 不提供医疗建议</p>
             </div>
           </header>
 

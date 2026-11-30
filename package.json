@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "解剖智绘 · 2026 Qoder 高校创造力大赛参赛作品（示意解剖结构检索与三视图）",
+  "description": "HeartLab · 2026 Qoder 高校创造力大赛参赛作品（示意解剖结构检索与三视图）",
   "engines": {
     "node": ">=22.13.0"
   },

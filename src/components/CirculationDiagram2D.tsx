@@ -243,13 +243,6 @@ export function CirculationDiagram2D({
             </linearGradient>
           </defs>
 
-          <text x="380" y="20" textAnchor="middle" className="svg-howto-text">
-            跟着箭头走一圈：右心 → 肺（换气）→ 左心 → 全身（供氧）→ 右心
-          </text>
-          <text x="380" y="452" textAnchor="middle" className="svg-loop-caption">
-            上面是肺循环，下面是体循环；两条环路共用一颗心脏
-          </text>
-
           {/* 肺：气体交换区 */}
           <g className="svg-capillary">
             <rect
@@ -608,7 +601,6 @@ export function CirculationDiagram2D({
         >
           <div className="oxygen-head">
             <div>
-              <p className="diagram-card-eyebrow">氧气角色 · 闭环一圈</p>
               <h3>跟着氧气去探险</h3>
             </div>
             <div className="oxygen-head-actions">

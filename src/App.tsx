@@ -54,7 +54,7 @@ export function App() {
         跳到主要内容
       </a>
       <header className="site-header">
-        <h1>解剖智绘</h1>
+        <h1>HeartLab</h1>
       </header>
 
       <main id="main" className="scene-main">
@@ -118,7 +118,6 @@ function Browser({ catalog }: { catalog: Catalog }) {
   const availableIds = useMemo(() => new Set(structures.map((s) => s.id)), [structures]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredDockId, setHoveredDockId] = useState<string | null>(null);
-  const [everSelected, setEverSelected] = useState(false);
   const [triOpen, setTriOpen] = useState(true);
   const [ctOpen, setCtOpen] = useState(false);
   const [circOpen, setCircOpen] = useState(false);
@@ -199,7 +198,6 @@ function Browser({ catalog }: { catalog: Catalog }) {
 
   function selectStructure(id: string, keepCtLayer = false, syncQuery = true): void {
     setSelectedId(id);
-    setEverSelected(true);
     const picked = structures.find((structure) => structure.id === id);
     // 从名称搜索选中时保留用户输入，避免把刚打进框里的字覆盖成编号。
     if (picked && syncQuery) setDockQuery(String(picked.label));
@@ -374,7 +372,6 @@ function Browser({ catalog }: { catalog: Catalog }) {
               <HeartModel
                 structures={structures}
                 selectedId={selectedId}
-                hintDismissed={everSelected}
                 turn={turn}
                 externalHoveredId={hoveredDockId}
                 colorTheme={colorTheme}
@@ -409,19 +406,14 @@ function Browser({ catalog }: { catalog: Catalog }) {
         >
           <SearchGlyph />
           <span className="mega-trigger-label">心脏导航</span>
-          <span className="mega-trigger-hint" aria-hidden="true">
-            悬停展开
-          </span>
         </button>
         <nav id="heart-nav-panel" className="mega-panel" aria-label="结构索引" inert={!megaOpen}>
           <div className="mega-card">
             <div className="mega-head">
               <div>
-                <p className="mega-eyebrow">心脏导航</p>
                 <h2 id="placard-heading" className="mega-title">
                   结构索引
                 </h2>
-                <p className="mega-sub">点选一块结构，心脏会转向它并高亮。</p>
               </div>
               <button
                 type="button"
@@ -525,12 +517,9 @@ function Browser({ catalog }: { catalog: Catalog }) {
       {selected && (
         <aside className="detail-panel hud-panel" aria-labelledby="detail-heading">
           <div className="detail-head">
-            <div className="detail-head-title">
-              <p className="eyebrow">当前结构</p>
-              <h2 id="detail-heading" className="visually-hidden">
-                结构详情
-              </h2>
-            </div>
+            <h2 id="detail-heading" className="visually-hidden">
+              结构详情
+            </h2>
             <button
               type="button"
               className="detail-close"

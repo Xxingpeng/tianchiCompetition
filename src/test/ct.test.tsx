@@ -169,7 +169,7 @@ describe("CtViewer", () => {
       />,
     );
     expect(screen.getByText(/本层未见标注/)).toBeInTheDocument();
-    expect(screen.getByText(/本层没有标注结构/)).toBeInTheDocument();
+    expect(screen.getByText(/本层无标注结构/)).toBeInTheDocument();
   });
 });
 

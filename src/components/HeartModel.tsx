@@ -36,8 +36,6 @@ interface Props {
   structures: StructureRecord[];
   selectedId: string | null;
   onSelect: (structure: StructureRecord) => void;
-  /** 首次点过结构后，模型下方的操作提示就收起，不再回来。 */
-  hintDismissed?: boolean;
   /** 从索引点选结构时递增的令牌：把该部件转到正面并追随打光。 */
   turn?: { id: string; token: number } | null;
   /** 左侧索引悬停时同步高亮 3D 部件轮廓。 */
@@ -145,7 +143,6 @@ export function HeartModel({
   structures,
   selectedId,
   onSelect,
-  hintDismissed = false,
   turn = null,
   externalHoveredId = null,
   colorTheme = "medical",
@@ -1211,15 +1208,6 @@ export function HeartModel({
               !selected &&
               xrayOverview &&
               "已开启心腔透视：可直接观察并点选内部左心室（厚壁）与右心室。"}
-            {status.kind === "ready" &&
-              !hovered &&
-              !selected &&
-              !xrayOverview &&
-              (dragMode === "pan"
-                ? "当前为左键平移模式（右键旋转）；滚轮缩放，点右侧手形键切回旋转，单击部件看说明。"
-                : hintDismissed
-                  ? "左键旋转 · 右键/Shift 平移 · 滚轮缩放 · 单击部件看说明"
-                  : "左键旋转 · 右键/Shift 平移 · 滚轮缩放 · 点右侧手形键也可切左键平移")}
             {status.kind === "failed" && status.reason}
           </p>
           {status.kind !== "failed" && (

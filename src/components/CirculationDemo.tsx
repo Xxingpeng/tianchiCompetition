@@ -253,7 +253,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
       <header className="circ-head">
         <div className="circ-head-top">
           <div className="circ-title-block">
-            <p className="eyebrow">双时间尺度 · 肺循环 + 体循环 · 2D/3D 实时联动</p>
             <h2 id="circ-heading">心脏怎样把血泵向全身</h2>
           </div>
 
@@ -485,12 +484,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
               </span>
             </label>
           )}
-
-          <p className="hc-toolbar-hint">
-            {supported
-              ? "滑杆调切口深度 · 拿起手术刀划过心脏可直接剖开 · 左键旋转 · 右键平移 · 滚轮缩放"
-              : "2D 拓扑视图模式 · 点击站点或按钮互动"}
-          </p>
         </div>
 
         {/* 二尖瓣反流实验猜想弹窗 */}
@@ -636,12 +629,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
                       <strong>{focusCopy.label}</strong>
                       {focusCopy.path}
                     </p>
-                    {supported && openPercent < 30 && (
-                      <p className="hc-cut-hint">
-                        点右上角「打开左心 /
-                        打开右心」，或拿起手术刀划过心脏，就能剖开外层看到四腔、瓣膜和心腔里的血流。
-                      </p>
-                    )}
                   </>
                 )}
               </>
@@ -725,9 +712,6 @@ export function CirculationDemo({ onClose, initialTab = "heartbeat" }: Props) {
               ))}
             </div>
             <p className="circ-note">
-              {tab === "rbc"
-                ? "空间尺度：一颗红细胞依次跑完肺循环 + 体循环需数十次心跳；"
-                : "时间尺度：一次心跳左右心室同步收缩（放慢至 6.4s 便于观察）；"}
               {HEART_NOTE}；{HEART_ASSET_NOTE}
             </p>
           </div>

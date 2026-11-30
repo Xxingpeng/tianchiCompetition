@@ -78,7 +78,6 @@ export function QuizModal({
       >
         <header className="quiz-head">
           <div>
-            <p className="eyebrow">小心考官 · 不计时科学闯关</p>
             <h2 id="quiz-modal-heading">
               第 {index + 1} / {total} 题（已答对 {correctCount} 题）
             </h2>

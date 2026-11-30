@@ -36,7 +36,7 @@ SELF_MADE = {"lxa": "la"}
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="生成解剖智绘的演示资产")
+    p = argparse.ArgumentParser(description="生成 HeartLab 的演示资产")
     p.add_argument(
         "--out",
         default=str(ROOT / "public" / "assets"),

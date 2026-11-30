@@ -56,10 +56,10 @@ export const heartKnowledge = {
       publisher: "中华医学会心血管病学分会 / 中国医师协会心力衰竭专业委员会等",
     },
     "site-catalog": {
-      name: "解剖智绘 · 结构目录（本项目自建）",
+      name: "HeartLab · 结构目录（本项目自建）",
       url: "https://anatomy-sketch-ip6pfjkttvk.qoder.zone/assets/structures.json",
       license: "本项目自制；衍生几何来自 BodyParts3D（CC BY 4.0）",
-      publisher: "解剖智绘",
+      publisher: "HeartLab",
     },
   },
   chunks: [

@@ -101,9 +101,6 @@ export function TriView({ structure }: Props) {
           );
         })}
       </ul>
-      <p className="slice-note">
-        切面取该结构最密的一层（1–96 层统一编号，与 CT 阅片台严丝合缝），小结构也能看得到。
-      </p>
       {showThicknessNote && <p className="slice-compare">{VENTRICLE_THICKNESS_NOTE}</p>}
     </section>
   );

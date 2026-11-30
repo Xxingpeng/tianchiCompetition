@@ -67,7 +67,7 @@ describe("页面骨架", () => {
     mockFetch(catalog());
     render(<App />);
     expect(await screen.findByRole("heading", { name: "心脏整体形态" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "解剖智绘" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "HeartLab" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "心肌" })).toBeNull();
     expect(screen.queryByRole("heading", { name: "最密层切面预览" })).toBeNull();
 

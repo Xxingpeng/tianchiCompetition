@@ -91,7 +91,6 @@ export function CtViewer({
       <div className="panel-head">
         <div>
           <h3 id="ct-heading">CT 轴位阅片 · 逐层对照</h3>
-          <p className="ct-note">{ct.note}</p>
         </div>
         <div className="ct-windows" role="group" aria-label="窗预设">
           {ct.windows.map((item) => (
@@ -204,9 +203,7 @@ export function CtViewer({
                 <UiIcon name="chevron-right" />
               </button>
             </div>
-            <p className="ct-orientation">
-              上=前(A) · 下=后(P) · 左=患者右(R) · 右=患者左(L) · 图片区滚轮可切层
-            </p>
+            <p className="ct-orientation">上=前(A) · 下=后(P) · 左=患者右(R) · 右=患者左(L)</p>
           </div>
         </div>
 
@@ -274,7 +271,7 @@ export function CtViewer({
                 ))}
               </ul>
             ) : (
-              <p className="ct-empty">本层没有标注结构，拖动滑块或点下方结构直达最密层看看。</p>
+              <p className="ct-empty">本层无标注结构。</p>
             )}
           </div>
         </div>
@@ -283,7 +280,6 @@ export function CtViewer({
       <section className="ct-atlas" aria-label="全部结构快速定位">
         <div className="ct-atlas-head">
           <h4>解剖结构快速定位</h4>
-          <span>点击任一结构直接切到它最清晰的最密层</span>
         </div>
         <ul className="ct-atlas-grid">
           {structures.map((item) => {
